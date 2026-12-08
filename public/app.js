@@ -121,6 +121,19 @@ function nextLocalPass() {
   }
 }
 
+// Identificador único de sesión para sobrevivir a reconexiones de móvil
+let myPlayerId = sessionStorage.getItem('coartada_pid');
+if (!myPlayerId) {
+  myPlayerId = 'p_' + Math.random().toString(36).substring(2, 10);
+  sessionStorage.setItem('coartada_pid', myPlayerId);
+}
+
+socket.on('connect', () => {
+  if (currentRoom && currentRoom.code) {
+    socket.emit('rejoinRoom', { roomCode: currentRoom.code, playerId: myPlayerId });
+  }
+});
+
 // ==========================================
 // MODO VARIOS MÓVILES (ONLINE)
 // ==========================================
@@ -129,7 +142,7 @@ function createOnlineRoom() {
   const playerName = document.getElementById('online-name').value.trim();
   const victimName = document.getElementById('victim-input').value.trim();
   if (!playerName) return alert("Escribe tu nombre");
-  socket.emit('createRoom', { playerName, victimName, customLists: getActiveLists() });
+  socket.emit('createRoom', { playerName, playerId: myPlayerId, victimName, customLists: getActiveLists() });
 }
 
 function joinOnlineRoom() {
@@ -137,7 +150,7 @@ function joinOnlineRoom() {
   const playerName = document.getElementById('online-name').value.trim();
   const roomCode = document.getElementById('room-code-input').value.trim();
   if (!playerName || !roomCode) return alert("Escribe tu nombre y el código");
-  socket.emit('joinRoom', { roomCode, playerName });
+  socket.emit('joinRoom', { roomCode, playerName, playerId: myPlayerId });
 }
 
 socket.on('roomCreated', (room) => {
@@ -160,34 +173,9 @@ function updateLobby(room) {
 }
 
 function startOnlineGame() {
-  socket.emit('startGame', currentRoom?.code);
+  socket.emit('startGame', { roomCode: currentRoom?.code, playerId: myPlayerId });
 }
 
-socket.on('roleAssigned', (data) => {
-  if (!currentRoom) currentRoom = {};
-  currentRoom.players = data.players;
-  currentRoom.maxRounds = data.maxRounds;
-  currentRoom.lists = data.allLists;
-  document.getElementById('my-role-card').innerHTML = renderRoleHTML(data);
-  renderNotes(data.allLists);
-  updateTurnUI(data.players, data.turnIndex || 0, data.round || 1, data.maxRounds);
-  showScreen('screen-game');
-});
-
-socket.on('turnUpdated', ({ turnIndex, round }) => {
-  if (!currentRoom || !currentRoom.players) return;
-  updateTurnUI(currentRoom.players, turnIndex, round, currentRoom.maxRounds);
-});
-
-socket.on('accusationProgress', ({ count, total }) => {
-  document.getElementById('accusation-status').innerText = `Acusaciones enviadas: ${count} de ${total}`;
-});
-
-socket.on('gameOver', (result) => {
-  renderFinalResult(result);
-});
-
-socket.on('errorMsg', (msg) => alert(msg));
 // ==========================================
 // TURNOS Y ACUSACIÓN INDIVIDUAL (COMPARTIDO)
 // ==========================================
@@ -310,8 +298,8 @@ function confirmAccusation() {
   } else {
     document.getElementById('accusation-form').classList.add('hidden');
     document.getElementById('accusation-status').innerText = 'Acusación enviada. Esperando al resto de jugadores...';
-    socket.emit('submitIndividualAccusation', { roomCode: currentRoom?.code, guess });
-  }
+        socket.emit('submitIndividualAccusation', { roomCode: currentRoom?.code, playerId: myPlayerId, guess });
+    }
 }
 
 // PANTALLA FINAL
