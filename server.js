@@ -22,58 +22,57 @@ function generateRoomCode() {
 }
 
 io.on('connection', (socket) => {
-socket.on('createRoom', ({ playerName, victimName, customLists }) => {
- const roomCode = generateRoomCode();
- rooms[roomCode] = {
-   code: roomCode,
-   victim: victimName || "Don Misterio",
-   host: socket.id,
-   players: [{ id: socket.id, name: playerName }],
-   started: false,
-   turnIndex: 0,
-   round: 1,
-   votes: {},
-   solution: null,
-   killerId: null,
-   lists: null,
-   customLists: customLists || null
- };
- socket.join(roomCode);
- socket.emit('roomCreated', rooms[roomCode]);
-});
-
-
-
+  socket.on('createRoom', ({ playerName, victimName, customLists }) => {
+    const roomCode = generateRoomCode();
+    rooms[roomCode] = {
+      code: roomCode,
+      victim: victimName || "Don Misterio",
+      host: socket.id,
+      players: [{ id: socket.id, name: playerName }],
+      started: false,
+      turnIndex: 0,
+      round: 1,
+      accusations: {},
+      solution: null,
+      killerId: null,
+      lists: null,
+      customLists: customLists || null
+    };
+    socket.roomCode = roomCode;
+    socket.join(roomCode);
+    socket.emit('roomCreated', rooms[roomCode]);
+  });
 
   socket.on('joinRoom', ({ roomCode, playerName }) => {
-    const room = rooms[roomCode?.toUpperCase()];
+    const code = roomCode?.toUpperCase().trim();
+    const room = rooms[code];
     if (!room) return socket.emit('errorMsg', 'Sala no encontrada');
     if (room.started) return socket.emit('errorMsg', 'La partida ya ha empezado');
     if (room.players.length >= 12) return socket.emit('errorMsg', 'Sala llena (máx. 12)');
 
     room.players.push({ id: socket.id, name: playerName });
-    socket.join(room.code);
-    io.to(room.code).emit('updateRoom', room);
+    socket.roomCode = code;
+    socket.join(code);
+    io.to(code).emit('updateRoom', room);
   });
 
   socket.on('startGame', (roomCode) => {
-    const room = rooms[roomCode];
+    const code = roomCode || socket.roomCode;
+    const room = rooms[code];
     if (!room || room.host !== socket.id || room.players.length < 3) return;
 
     room.started = true;
-    room.votes = {};
+    room.accusations = {};
     room.turnIndex = 0;
     room.round = 1;
 
     const count = room.players.length;
     const listSize = count <= 4 ? 3 : (count <= 8 ? 4 : 6);
 
-     const sourceData = room.customLists || DATA;
-     const suspects = [...sourceData.sospechosos].slice(0, listSize);
-     const weapons = [...sourceData.armas].slice(0, listSize);
-     const places = [...sourceData.lugares].slice(0, listSize);
-
-
+    const sourceData = room.customLists || DATA;
+    const suspects = [...sourceData.sospechosos].slice(0, listSize);
+    const weapons = [...sourceData.armas].slice(0, listSize);
+    const places = [...sourceData.lugares].slice(0, listSize);
 
     room.lists = {
       suspects: [...suspects],
@@ -98,114 +97,85 @@ socket.on('createRoom', ({ playerName, victimName, customLists }) => {
     const maxRounds = count <= 6 ? 3 : 2;
 
     room.players.forEach((player, idx) => {
+      const basePayload = {
+        victim: room.victim,
+        allLists: room.lists,
+        players: room.players,
+        maxRounds,
+        turnIndex: 0,
+        round: 1
+      };
+
       if (idx === killerIndex) {
         io.to(player.id).emit('roleAssigned', {
+          ...basePayload,
           role: 'ASESINO',
-          victim: room.victim,
-          solution: room.solution,
-          allLists: room.lists,
-          players: room.players,
-          maxRounds,
-          hostId: room.host
+          solution: room.solution
         });
       } else {
         const innocentsCount = count - 1;
         const innocentPos = idx < killerIndex ? idx : idx - 1;
         const myClues = clues.filter((_, cIdx) => cIdx % innocentsCount === innocentPos);
-
         io.to(player.id).emit('roleAssigned', {
+          ...basePayload,
           role: 'INOCENTE',
-          victim: room.victim,
-          clues: myClues,
-          allLists: room.lists,
-          players: room.players,
-          maxRounds,
-          hostId: room.host
+          clues: myClues
         });
       }
     });
   });
 
+  // Control fiable de turnos
   socket.on('nextTurn', (roomCode) => {
-    const room = rooms[roomCode];
+    const code = roomCode || socket.roomCode;
+    const room = rooms[code];
     if (!room) return;
+
     room.turnIndex++;
     if (room.turnIndex >= room.players.length) {
       room.turnIndex = 0;
       room.round++;
     }
-    io.to(room.code).emit('turnUpdated', { turnIndex: room.turnIndex, round: room.round });
+    io.to(code).emit('turnUpdated', {
+      turnIndex: room.turnIndex,
+      round: room.round
+    });
   });
 
-  // Paso 1: Recibir votos en modo online
-  socket.on('castVote', ({ roomCode, targetId }) => {
-    const room = rooms[roomCode];
+  // Acusación individual de cada jugador
+  socket.on('submitIndividualAccusation', ({ roomCode, guess }) => {
+    const code = roomCode || socket.roomCode;
+    const room = rooms[code];
     if (!room) return;
-    room.votes[socket.id] = targetId;
 
-    const totalVotes = Object.keys(room.votes).length;
-    io.to(room.code).emit('voteProgress', { count: totalVotes, total: room.players.length });
+    room.accusations[socket.id] = guess;
+    const count = Object.keys(room.accusations).length;
+    io.to(code).emit('accusationProgress', { count, total: room.players.length });
 
-    if (totalVotes === room.players.length) {
-      const tally = {};
-      Object.values(room.votes).forEach(id => {
-        tally[id] = (tally[id] || 0) + 1;
+    if (count === room.players.length) {
+      const killerPlayer = room.players.find(p => p.id === room.killerId);
+      const winners = [];
+
+      room.players.forEach(p => {
+        if (p.id === room.killerId) return; // El asesino no gana por acertar
+        const g = room.accusations[p.id];
+        if (
+          g &&
+          g.suspect === room.solution.suspect &&
+          g.weapon === room.solution.weapon &&
+          g.place === room.solution.place
+        ) {
+          winners.push(p.name);
+        }
       });
 
-      let maxVotes = 0;
-      let topCandidates = [];
-      for (const [id, count] of Object.entries(tally)) {
-        if (count > maxVotes) {
-          maxVotes = count;
-          topCandidates = [id];
-        } else if (count === maxVotes) {
-          topCandidates.push(id);
-        }
-      }
-
-      const killerPlayer = room.players.find(p => p.id === room.killerId);
-      const caughtKiller = topCandidates.length === 1 && topCandidates[0] === room.killerId;
-
-      if (!caughtKiller) {
-        io.to(room.code).emit('gameOver', {
-          winner: 'ASESINO',
-          reason: topCandidates.length > 1
-            ? 'Hubo empate en la votación. El Asesino escapa.'
-            : `Votasteis a la persona equivocada. El Asesino era ${killerPlayer.name}.`,
-          killerName: killerPlayer.name,
-          solution: room.solution,
-          victim: room.victim
-        });
-      } else {
-        io.to(room.code).emit('killerCaught', {
-          killerName: killerPlayer.name,
-          lists: room.lists
-        });
-      }
+      io.to(code).emit('gameOver', {
+        winners,
+        killerName: killerPlayer.name,
+        solution: room.solution,
+        victim: room.victim
+      });
     }
-  });
-
-  // Paso 2: Comprobar acusación final en modo online
-  socket.on('submitAccusation', ({ roomCode, guess }) => {
-    const room = rooms[roomCode];
-    if (!room) return;
-
-    const killerPlayer = room.players.find(p => p.id === room.killerId);
-    const isCorrect =
-      guess.suspect === room.solution.suspect &&
-      guess.weapon === room.solution.weapon &&
-      guess.place === room.solution.place;
-
-    io.to(room.code).emit('gameOver', {
-      winner: isCorrect ? 'INOCENTES' : 'ASESINO',
-      reason: isCorrect
-        ? '¡Atrapasteis al Asesino y resolvisteis el crimen por completo!'
-        : `Atrapasteis a ${killerPlayer.name}, pero fallasteis en los detalles del crimen.`,
-      killerName: killerPlayer.name,
-      solution: room.solution,
-      victim: room.victim,
-      guess
-    });
   });
 });
 
