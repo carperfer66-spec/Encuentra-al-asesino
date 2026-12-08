@@ -25,6 +25,13 @@ function generateRoomCode() {
 }
 
 io.on('connection', (socket) => {
+    socket.on('syncRoom', ({ roomCode }) => {
+    const code = roomCode?.toUpperCase().trim();
+    if (code && rooms[code]) {
+      socket.join(code);
+    }
+  });
+
   socket.on('createRoom', ({ playerName, playerId, victimName, customLists }) => {
     const roomCode = generateRoomCode();
     rooms[roomCode] = {
