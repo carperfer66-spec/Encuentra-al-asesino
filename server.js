@@ -25,32 +25,13 @@ function generateRoomCode() {
 }
 
 io.on('connection', (socket) => {
-  // Reconexión automática si el móvil se bloqueó o cambió de pestaña
-  socket.on('rejoinRoom', ({ roomCode, playerId }) => {
-    const code = roomCode?.toUpperCase().trim();
-    const room = rooms[code];
-    if (!room) return;
-
-    const player = room.players.find(p => p.playerId === playerId);
-    if (player) {
-      player.socketId = socket.id;
-      if (room.hostPlayerId === playerId) {
-        room.hostSocketId = socket.id;
-      }
-      socket.roomCode = code;
-      socket.playerId = playerId;
-      socket.join(code);
-    }
-  });
-
   socket.on('createRoom', ({ playerName, playerId, victimName, customLists }) => {
     const roomCode = generateRoomCode();
     rooms[roomCode] = {
       code: roomCode,
       victim: victimName || "Don Misterio",
       hostPlayerId: playerId,
-      hostSocketId: socket.id,
-      players: [{ playerId, socketId: socket.id, name: playerName }],
+      players: [{ playerId, name: playerName }],
       started: false,
       turnIndex: 0,
       round: 1,
@@ -60,8 +41,6 @@ io.on('connection', (socket) => {
       lists: null,
       customLists: customLists || null
     };
-    socket.roomCode = roomCode;
-    socket.playerId = playerId;
     socket.join(roomCode);
     socket.emit('roomCreated', rooms[roomCode]);
   });
@@ -75,28 +54,20 @@ io.on('connection', (socket) => {
 
     const existing = room.players.find(p => p.playerId === playerId);
     if (existing) {
-      existing.socketId = socket.id;
       existing.name = playerName;
     } else {
-      room.players.push({ playerId, socketId: socket.id, name: playerName });
+      room.players.push({ playerId, name: playerName });
     }
 
-    socket.roomCode = code;
-    socket.playerId = playerId;
     socket.join(code);
     io.to(code).emit('updateRoom', room);
   });
 
-  socket.on('startGame', ({ roomCode, playerId }) => {
-    const code = (roomCode || socket.roomCode)?.toUpperCase().trim();
+  socket.on('startGame', ({ roomCode }) => {
+    const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
-    if (!room) return socket.emit('errorMsg', 'La sala caducó. Crea una nueva.');
-    if (room.hostPlayerId !== playerId && room.hostSocketId !== socket.id) {
-      return socket.emit('errorMsg', 'Solo el creador de la sala puede iniciar.');
-    }
-    if (room.players.length < 3) {
-      return socket.emit('errorMsg', 'Se necesitan al menos 3 jugadores.');
-    }
+    if (!room) return socket.emit('errorMsg', 'Sala no encontrada. Recarga la página.');
+    if (room.players.length < 3) return socket.emit('errorMsg', 'Se necesitan al menos 3 jugadores.');
 
     room.started = true;
     room.accusations = {};
@@ -133,37 +104,38 @@ io.on('connection', (socket) => {
     room.killerPlayerId = room.players[killerIndex].playerId;
     const maxRounds = count <= 6 ? 3 : 2;
 
+    const assignments = {};
     room.players.forEach((player, idx) => {
-      const basePayload = {
-        victim: room.victim,
-        allLists: room.lists,
-        players: room.players,
-        maxRounds,
-        turnIndex: 0,
-        round: 1
-      };
-
       if (idx === killerIndex) {
-        io.to(player.socketId).emit('roleAssigned', {
-          ...basePayload,
+        assignments[player.playerId] = {
           role: 'ASESINO',
           solution: room.solution
-        });
+        };
       } else {
         const innocentsCount = count - 1;
         const innocentPos = idx < killerIndex ? idx : idx - 1;
         const myClues = clues.filter((_, cIdx) => cIdx % innocentsCount === innocentPos);
-        io.to(player.socketId).emit('roleAssigned', {
-          ...basePayload,
+        assignments[player.playerId] = {
           role: 'INOCENTE',
           clues: myClues
-        });
+        };
       }
+    });
+
+    // Emitir a toda la sala a la vez
+    io.to(code).emit('gameStarted', {
+      victim: room.victim,
+      allLists: room.lists,
+      players: room.players,
+      maxRounds,
+      turnIndex: 0,
+      round: 1,
+      assignments
     });
   });
 
-  socket.on('nextTurn', (roomCode) => {
-    const code = (roomCode || socket.roomCode)?.toUpperCase().trim();
+  socket.on('nextTurn', ({ roomCode }) => {
+    const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
     if (!room) return;
 
@@ -179,12 +151,11 @@ io.on('connection', (socket) => {
   });
 
   socket.on('submitIndividualAccusation', ({ roomCode, playerId, guess }) => {
-    const code = (roomCode || socket.roomCode)?.toUpperCase().trim();
+    const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
     if (!room) return;
 
-    const pId = playerId || socket.playerId;
-    room.accusations[pId] = guess;
+    room.accusations[playerId] = guess;
     const count = Object.keys(room.accusations).length;
     io.to(code).emit('accusationProgress', { count, total: room.players.length });
 
