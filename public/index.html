@@ -16,7 +16,7 @@
     button.secondary { background: #3742fa; }
     button.success { background: #2ed573; color: #121212; }
     button.dark { background: #2f3542; }
-    .hidden { display: none; }
+    .hidden { display: none !important; }
     .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; font-weight: bold; }
     .killer { background: #ff4757; color: white; }
     .innocent { background: #2ed573; color: #121212; }
@@ -31,6 +31,8 @@
   <div class="container">
     <h1>🔍 Coartada Express</h1>
     <p class="subtitle">¿Quién asesinó a la víctima?</p>
+        <button class="dark" style="margin-top: 0; margin-bottom: 15px; padding: 8px; font-size: 0.9rem;" onclick="document.getElementById('rules-modal').classList.remove('hidden')">📖 Ver Reglas Rápidas</button>
+
 
     <!-- PANTALLA INICIO -->
     <div id="screen-home" class="card">
@@ -127,6 +129,33 @@
       </div>
       <button onclick="location.reload()">Nueva Partida 🔄</button>
     </div>
+        <!-- VENTANA FLOTANTE DE REGLAS -->
+    <div id="rules-modal" class="hidden" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; padding: 20px; box-sizing: border-box; z-index: 999;">
+      <div class="card" style="max-width: 400px; width: 100%; max-height: 85vh; overflow-y: auto; border: 1px solid #444;">
+        <h2 style="margin-top: 0; color: #ff4757;">📖 Reglas Rápidas</h2>
+        
+        <p><strong>1. Roles Secretos:</strong></p>
+        <ul style="font-size: 0.9rem; color: #ddd;">
+          <li><strong>🔪 Asesino (1):</strong> Sabe la solución real. Debe mentir para que no le descubran.</li>
+          <li><strong>🕵️ Inocentes:</strong> Tienen pistas de descarte. <strong>Nunca pueden mentir</strong>, pero pueden guardarse datos.</li>
+        </ul>
+
+        <p><strong>2. Interrogatorio por Turnos:</strong></p>
+        <ul style="font-size: 0.9rem; color: #ddd;">
+          <li>En tu turno haz <strong>1 pregunta directa</strong> a otro jugador sobre un sospechoso, arma o lugar.</li>
+          <li>Usa el <strong>Bloc de Notas</strong> inferior para tachar lo que quede descartado.</li>
+        </ul>
+
+        <p><strong>3. Votación y Resolución:</strong></p>
+        <ul style="font-size: 0.9rem; color: #ddd;">
+          <li><strong>Paso 1:</strong> Votáis quién es el jugador Asesino. Si falláis o empatáis, gana el Asesino.</li>
+          <li><strong>Paso 2:</strong> Si le atrapáis, tenéis 30s para acertar <strong>Quién + Arma + Lugar</strong>. Si acertáis los 3, ganan los Inocentes.</li>
+        </ul>
+
+        <button onclick="document.getElementById('rules-modal').classList.add('hidden')">Entendido, volver al juego ✅</button>
+      </div>
+    </div>
+
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
