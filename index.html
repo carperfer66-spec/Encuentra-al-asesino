@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coartada Express</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #121212; color: #f5f5f5; margin: 0; padding: 20px; display: flex; justify-content: center; }
+    .container { max-width: 420px; width: 100%; }
+    h1 { text-align: center; color: #ff4757; margin-bottom: 5px; }
+    .subtitle { text-align: center; color: #aaa; font-size: 0.9rem; margin-bottom: 20px; }
+    .card { background: #1e1e1e; padding: 18px; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.4); }
+    input, select, button { width: 100%; padding: 12px; margin-top: 10px; border-radius: 8px; border: none; font-size: 1rem; box-sizing: border-box; }
+    input, select { background: #2c2c2c; color: white; }
+    button { background: #ff4757; color: white; font-weight: bold; cursor: pointer; }
+    button.secondary { background: #3742fa; }
+    button.success { background: #2ed573; color: #121212; }
+    button.dark { background: #2f3542; }
+    .hidden { display: none; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; font-weight: bold; }
+    .killer { background: #ff4757; color: white; }
+    .innocent { background: #2ed573; color: #121212; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    .checklist label { display: block; margin: 4px 0; font-size: 0.9rem; color: #ccc; }
+    .vote-btn { background: #2f3542; text-align: left; display: flex; justify-content: space-between; }
+    .vote-btn:hover { background: #ff4757; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🔍 Coartada Express</h1>
+    <p class="subtitle">¿Quién asesinó a la víctima?</p>
+
+    <!-- PANTALLA INICIO -->
+    <div id="screen-home" class="card">
+      <label>Nombre de la Víctima:</label>
+      <input type="text" id="victim-input" placeholder="Ej: Carlos, El Jefe, Don Ramón...">
+      <details style="margin-top: 12px; background: #262626; padding: 10px; border-radius: 8px;">
+        <summary style="cursor: pointer; font-weight: bold; color: #ffa502;">⚙️ Personalizar listas (Opcional)</summary>
+        <p style="font-size: 0.8rem; color: #bbb; margin: 8px 0 4px 0;">Escribe 6 elementos separados por comas. Si lo dejas vacío, se usarán los clásicos.</p>
+        <input type="text" id="custom-suspects" placeholder="Sospechosos (Ej: El Jefe, La Becaria...)">
+        <input type="text" id="custom-weapons" placeholder="Armas (Ej: Teclado, Café envenenado...)">
+        <input type="text" id="custom-places" placeholder="Lugares (Ej: Sala de juntas, Baño...)">
+      </details>
+      
+      <hr style="border-color:#333; margin: 18px 0;">
+      <h3>📱 Modo 1 Solo Móvil</h3>
+      <p style="font-size:0.85rem; color:#bbb;">Ideal para pasar el teléfono de mano en mano.</p>
+      <input type="text" id="local-players" placeholder="Nombres separados por comas (3-12)">
+      <button onclick="startLocalSetup()">Jugar en este Móvil</button>
+
+      <hr style="border-color:#333; margin: 18px 0;">
+      <h3>🌐 Modo Varios Móviles</h3>
+      <input type="text" id="online-name" placeholder="Tu nombre">
+      <button class="secondary" onclick="createOnlineRoom()">Crear Sala Online</button>
+      <input type="text" id="room-code-input" placeholder="Código de sala (4 letras)">
+      <button class="dark" onclick="joinOnlineRoom()">Unirse a Sala</button>
+    </div>
+
+    <!-- SALA DE ESPERA ONLINE -->
+    <div id="screen-lobby" class="card hidden">
+      <h2>Sala: <span id="lobby-code" style="color:#ff4757;"></span></h2>
+      <p>Víctima: <strong id="lobby-victim"></strong></p>
+      <ul id="lobby-players"></ul>
+      <button id="btn-start-online" class="hidden" onclick="startOnlineGame()">Empezar Partida (Mín. 3)</button>
+    </div>
+
+    <!-- REPARTO EN 1 MÓVIL -->
+    <div id="screen-local-pass" class="card hidden" style="text-align:center;">
+      <h2 id="pass-title">Pasa el móvil a...</h2>
+      <p id="pass-instruction">Asegúrate de que nadie más mire la pantalla.</p>
+      <button id="btn-reveal" onclick="revealLocalRole()">Ver mi Rol Secreto</button>
+      <div id="local-secret-box" class="hidden" style="text-align:left; margin-top:15px;"></div>
+      <button id="btn-next-pass" class="secondary hidden" onclick="nextLocalPass()">Ocultar y Siguiente</button>
+    </div>
+
+    <!-- TABLERO DE INTERROGATORIO -->
+    <div id="screen-game" class="card hidden">
+      <div id="turn-banner" style="background:#2f3542; padding:10px; border-radius:8px; margin-bottom:12px; text-align:center;"></div>
+      <button id="btn-next-turn" class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>
+      <button id="btn-go-vote" class="hidden" onclick="openVotingScreen()">Ir a Votación 🗳️</button>
+      
+      <div id="my-role-card" style="margin-top:15px;"></div>
+
+      <div class="checklist" style="margin-top:15px; border-top:1px solid #333; padding-top:10px;">
+        <h4>📝 Tu Bloc de Notas (Solo tú lo ves)</h4>
+        <div id="notes-container"></div>
+      </div>
+    </div>
+
+    <!-- PANTALLA 1: VOTAR AL ASESINO -->
+    <div id="screen-vote" class="card hidden">
+      <h2>🗳️ Paso 1: ¿Quién es el Asesino?</h2>
+      <p id="vote-instruction" style="font-size:0.9rem; color:#bbb;"></p>
+      <div id="vote-options"></div>
+      <p id="vote-status" style="text-align:center; color:#2ed573; margin-top:12px;"></p>
+    </div>
+
+    <!-- PANTALLA 2: ACUSACIÓN FINAL -->
+    <div id="screen-accusation" class="card hidden">
+      <h2>🎯 Paso 2: Resolver el Crimen</h2>
+      <p id="accusation-intro" style="font-size:0.9rem; color:#ccc;"></p>
+      
+      <div id="accusation-form">
+        <label>¿Quién ejecutó el crimen?</label>
+        <select id="acc-suspect"></select>
+
+        <label style="display:block; margin-top:10px;">¿Con qué arma?</label>
+        <select id="acc-weapon"></select>
+
+        <label style="display:block; margin-top:10px;">¿En qué lugar?</label>
+        <select id="acc-place"></select>
+
+        <button class="success" onclick="confirmAccusation()">Confirmar Acusación Final</button>
+      </div>
+      <p id="accusation-wait" class="hidden" style="color:#aaa; text-align:center;">Esperando a que el anfitrión envíe la acusación consensuada...</p>
+    </div>
+
+    <!-- PANTALLA FINAL: RESULTADO -->
+    <div id="screen-result" class="card hidden" style="text-align:center;">
+      <h2 id="result-title"></h2>
+      <p id="result-reason"></p>
+      <div style="background:#2f3542; padding:12px; border-radius:8px; text-align:left; margin:15px 0;">
+        <p style="margin:0 0 8px 0;"><strong>📁 Expediente Real del Caso:</strong></p>
+        <ul id="result-solution" style="margin:0;"></ul>
+      </div>
+      <button onclick="location.reload()">Nueva Partida 🔄</button>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
