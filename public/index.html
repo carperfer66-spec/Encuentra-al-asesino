@@ -90,19 +90,10 @@
         <div id="notes-container"></div>
       </div>
     </div>
-
-    <!-- PANTALLA 1: VOTAR AL ASESINO -->
-    <div id="screen-vote" class="card hidden">
-      <h2>🗳️ Paso 1: ¿Quién es el Asesino?</h2>
-      <p id="vote-instruction" style="font-size:0.9rem; color:#bbb;"></p>
-      <div id="vote-options"></div>
-      <p id="vote-status" style="text-align:center; color:#2ed573; margin-top:12px;"></p>
-    </div>
-
-    <!-- PANTALLA 2: ACUSACIÓN FINAL -->
+    <!-- PANTALLA DE ACUSACIÓN INDIVIDUAL -->
     <div id="screen-accusation" class="card hidden">
-      <h2>🎯 Paso 2: Resolver el Crimen</h2>
-      <p id="accusation-intro" style="font-size:0.9rem; color:#ccc;"></p>
+      <h2 id="acc-title">🎯 Tu Acusación Secreta</h2>
+      <p id="acc-subtitle" style="font-size:0.9rem; color:#ccc;">Elige las 3 claves del crimen. Gana quien acierte las tres:</p>
       
       <div id="accusation-form">
         <label>¿Quién ejecutó el crimen?</label>
@@ -114,21 +105,23 @@
         <label style="display:block; margin-top:10px;">¿En qué lugar?</label>
         <select id="acc-place"></select>
 
-        <button class="success" onclick="confirmAccusation()">Confirmar Acusación Final</button>
+        <button class="success" onclick="confirmAccusation()">Enviar mi Acusación 🔒</button>
       </div>
-      <p id="accusation-wait" class="hidden" style="color:#aaa; text-align:center;">Esperando a que el anfitrión envíe la acusación consensuada...</p>
+      <p id="accusation-status" style="text-align:center; color:#2ed573; margin-top:12px;"></p>
     </div>
 
     <!-- PANTALLA FINAL: RESULTADO -->
     <div id="screen-result" class="card hidden" style="text-align:center;">
       <h2 id="result-title"></h2>
-      <p id="result-reason"></p>
+      <div id="result-winners-box" style="margin: 12px 0; font-size: 1.05rem;"></div>
       <div style="background:#2f3542; padding:12px; border-radius:8px; text-align:left; margin:15px 0;">
         <p style="margin:0 0 8px 0;"><strong>📁 Expediente Real del Caso:</strong></p>
         <ul id="result-solution" style="margin:0;"></ul>
       </div>
       <button onclick="location.reload()">Nueva Partida 🔄</button>
     </div>
+
+    
         <!-- VENTANA FLOTANTE DE REGLAS -->
     <div id="rules-modal" class="hidden" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; padding: 20px; box-sizing: border-box; z-index: 999;">
       <div class="card" style="max-width: 400px; width: 100%; max-height: 85vh; overflow-y: auto; border: 1px solid #444;">
