@@ -1,7 +1,6 @@
 const socket = io();
 let currentRoom = null;
 let isLocal = false;
-let isOnlineHost = false;
 
 const LOCAL_DATA = {
   sospechosos: ["El Chef", "La Actriz", "El Médico", "El Jardinero", "El Empresario", "La Periodista"],
@@ -10,9 +9,12 @@ const LOCAL_DATA = {
 };
 
 let localState = {};
+
 function getActiveLists() {
   const parseInput = (id, fallback) => {
-    const raw = document.getElementById(id).value.split(',').map(x => x.trim()).filter(Boolean);
+    const el = document.getElementById(id);
+    if (!el) return fallback;
+    const raw = el.value.split(',').map(x => x.trim()).filter(Boolean);
     return raw.length >= 3 ? raw : fallback;
   };
   return {
@@ -22,12 +24,10 @@ function getActiveLists() {
   };
 }
 
-
-
-
 function showScreen(id) {
-  ['screen-home', 'screen-lobby', 'screen-local-pass', 'screen-game', 'screen-vote', 'screen-accusation', 'screen-result'].forEach(s => {
-    document.getElementById(s).classList.add('hidden');
+  ['screen-home', 'screen-lobby', 'screen-local-pass', 'screen-game', 'screen-accusation', 'screen-result'].forEach(s => {
+    const el = document.getElementById(s);
+    if (el) el.classList.add('hidden');
   });
   document.getElementById(id).classList.remove('hidden');
 }
@@ -49,7 +49,6 @@ function startLocalSetup() {
   const suspects = activeData.sospechosos.slice(0, listSize);
   const weapons = activeData.armas.slice(0, listSize);
   const places = activeData.lugares.slice(0, listSize);
-
 
   const sCopy = [...suspects], wCopy = [...weapons], pCopy = [...places];
   const solution = {
@@ -84,7 +83,9 @@ function startLocalSetup() {
     turnIndex: 0,
     round: 1,
     maxRounds: names.length <= 6 ? 3 : 2,
-    lists: { suspects, weapons, places }
+    lists: { suspects, weapons, places },
+    accIndex: 0,
+    localWinners: []
   };
 
   prepareLocalPass();
@@ -124,19 +125,18 @@ function nextLocalPass() {
 // MODO VARIOS MÓVILES (ONLINE)
 // ==========================================
 function createOnlineRoom() {
+  isLocal = false;
   const playerName = document.getElementById('online-name').value.trim();
   const victimName = document.getElementById('victim-input').value.trim();
   if (!playerName) return alert("Escribe tu nombre");
-  isOnlineHost = true;
-   socket.emit('createRoom', { playerName, victimName, customLists: getActiveLists() });
-
+  socket.emit('createRoom', { playerName, victimName, customLists: getActiveLists() });
 }
 
 function joinOnlineRoom() {
+  isLocal = false;
   const playerName = document.getElementById('online-name').value.trim();
   const roomCode = document.getElementById('room-code-input').value.trim();
   if (!playerName || !roomCode) return alert("Escribe tu nombre y el código");
-  isOnlineHost = false;
   socket.emit('joinRoom', { roomCode, playerName });
 }
 
@@ -160,29 +160,27 @@ function updateLobby(room) {
 }
 
 function startOnlineGame() {
-  socket.emit('startGame', currentRoom.code);
+  socket.emit('startGame', currentRoom?.code);
 }
 
 socket.on('roleAssigned', (data) => {
+  if (!currentRoom) currentRoom = {};
   currentRoom.players = data.players;
   currentRoom.maxRounds = data.maxRounds;
   currentRoom.lists = data.allLists;
   document.getElementById('my-role-card').innerHTML = renderRoleHTML(data);
   renderNotes(data.allLists);
-  updateTurnUI(data.players, 0, 1, data.maxRounds);
+  updateTurnUI(data.players, data.turnIndex || 0, data.round || 1, data.maxRounds);
   showScreen('screen-game');
 });
 
 socket.on('turnUpdated', ({ turnIndex, round }) => {
+  if (!currentRoom || !currentRoom.players) return;
   updateTurnUI(currentRoom.players, turnIndex, round, currentRoom.maxRounds);
 });
 
-socket.on('voteProgress', ({ count, total }) => {
-  document.getElementById('vote-status').innerText = `Votos recibidos: ${count} de ${total}`;
-});
-
-socket.on('killerCaught', ({ killerName, lists }) => {
-  setupAccusationScreen(killerName, lists);
+socket.on('accusationProgress', ({ count, total }) => {
+  document.getElementById('accusation-status').innerText = `Acusaciones enviadas: ${count} de ${total}`;
 });
 
 socket.on('gameOver', (result) => {
@@ -191,7 +189,7 @@ socket.on('gameOver', (result) => {
 
 socket.on('errorMsg', (msg) => alert(msg));
 // ==========================================
-// TURNOS Y VOTACIÓN (COMPARTIDO)
+// TURNOS Y ACUSACIÓN INDIVIDUAL (COMPARTIDO)
 // ==========================================
 function renderRoleHTML(data) {
   if (data.role === 'ASESINO') {
@@ -230,16 +228,17 @@ function advanceTurn() {
     }
     updateTurnUI(localState.players, localState.turnIndex, localState.round, localState.maxRounds);
   } else {
-    socket.emit('nextTurn', currentRoom.code);
+    socket.emit('nextTurn', currentRoom?.code);
   }
 }
 
 function updateTurnUI(players, turnIndex, round, maxRounds) {
   const banner = document.getElementById('turn-banner');
   if (round > maxRounds) {
-    banner.innerHTML = `<strong style="color:#ff4757;">¡FIN DEL INTERROGATORIO!</strong><br>Debatid 1 minuto antes de votar.`;
+    banner.innerHTML = `<strong style="color:#ff4757;">¡FIN DEL INTERROGATORIO!</strong><br>Cada jugador debe enviar ahora su acusación secreta.`;
     document.getElementById('btn-next-turn').classList.add('hidden');
     document.getElementById('btn-go-vote').classList.remove('hidden');
+    document.getElementById('btn-go-vote').innerText = 'Hacer mi Acusación Final 🎯';
     return;
   }
   const current = players[turnIndex];
@@ -251,66 +250,30 @@ function updateTurnUI(players, turnIndex, round, maxRounds) {
   `;
 }
 
-// PASO 1: PANTALLA DE VOTACIÓN
+// PANTALLA DE ACUSACIÓN INDIVIDUAL
 function openVotingScreen() {
-  const container = document.getElementById('vote-options');
-  const instruction = document.getElementById('vote-instruction');
-  document.getElementById('vote-status').innerText = '';
-
-  if (isLocal) {
-    instruction.innerText = "A la cuenta de tres, señalad con el dedo a quién creéis que es el Asesino. Pulsa el nombre de la persona más votada:";
-    container.innerHTML = localState.players.map((p, idx) => `
-      <button class="vote-btn" onclick="resolveLocalVote(${idx})">
-        <span>👤 ${p.name}</span> <span>Seleccionar ➡️</span>
-      </button>
-    `).join('');
-  } else {
-    instruction.innerText = "Vota en secreto en tu móvil a quién crees que está mintiendo:";
-    container.innerHTML = currentRoom.players.map(p => `
-      <button class="vote-btn" onclick="submitOnlineVote('${p.id}', this)">
-        <span>👤 ${p.name}</span> <span>Votar 🗳️</span>
-      </button>
-    `).join('');
-  }
-  showScreen('screen-vote');
-}
-
-function submitOnlineVote(targetId, btnElement) {
-  document.querySelectorAll('.vote-btn').forEach(b => b.disabled = true);
-  btnElement.style.background = '#ff4757';
-  socket.emit('castVote', { roomCode: currentRoom.code, targetId });
-}
-
-function resolveLocalVote(votedIndex) {
-  const killer = localState.players[localState.killerIndex];
-  if (votedIndex !== localState.killerIndex) {
-    renderFinalResult({
-      winner: 'ASESINO',
-      reason: `Señalasteis a ${localState.players[votedIndex].name}, pero el verdadero Asesino era ${killer.name}.`,
-      killerName: killer.name,
-      solution: localState.solution,
-      victim: localState.victim
-    });
-  } else {
-    setupAccusationScreen(killer.name, localState.lists);
-  }
-}
-
-// PASO 2: ACUSACIÓN FINAL
-function setupAccusationScreen(killerName, lists) {
-  document.getElementById('accusation-intro').innerHTML = `¡Atrapasteis a <strong>${killerName}</strong>! Ahora tenéis 30 segundos para acordar los 3 detalles del crimen:`;
-
+  const lists = isLocal ? localState.lists : currentRoom.lists;
   document.getElementById('acc-suspect').innerHTML = lists.suspects.map(s => `<option value="${s}">${s}</option>`).join('');
   document.getElementById('acc-weapon').innerHTML = lists.weapons.map(w => `<option value="${w}">${w}</option>`).join('');
   document.getElementById('acc-place').innerHTML = lists.places.map(p => `<option value="${p}">${p}</option>`).join('');
+  document.getElementById('accusation-status').innerText = '';
+  document.getElementById('accusation-form').classList.remove('hidden');
 
-  if (!isLocal && !isOnlineHost) {
-    document.getElementById('accusation-form').classList.add('hidden');
-    document.getElementById('accusation-wait').classList.remove('hidden');
+  if (isLocal) {
+    localState.accIndex = 0;
+    localState.localWinners = [];
+    prepareLocalAccusationPass();
   } else {
-    document.getElementById('accusation-form').classList.remove('hidden');
-    document.getElementById('accusation-wait').classList.add('hidden');
+    document.getElementById('acc-title').innerText = '🎯 Tu Acusación Secreta';
+    document.getElementById('acc-subtitle').innerText = 'Elige las 3 claves del crimen. Gana quien acierte las tres:';
+    showScreen('screen-accusation');
   }
+}
+
+function prepareLocalAccusationPass() {
+  const player = localState.players[localState.accIndex];
+  document.getElementById('acc-title').innerText = `🎯 Turno secreto de: ${player.name}`;
+  document.getElementById('acc-subtitle').innerText = 'Que nadie mire la pantalla. Elige tus 3 sospechas:';
   showScreen('screen-accusation');
 }
 
@@ -322,38 +285,50 @@ function confirmAccusation() {
   };
 
   if (isLocal) {
-    const killer = localState.players[localState.killerIndex];
+    const player = localState.players[localState.accIndex];
     const isCorrect =
       guess.suspect === localState.solution.suspect &&
       guess.weapon === localState.solution.weapon &&
       guess.place === localState.solution.place;
 
-    renderFinalResult({
-      winner: isCorrect ? 'INOCENTES' : 'ASESINO',
-      reason: isCorrect
-        ? '¡Atrapasteis al Asesino y resolvisteis el crimen por completo!'
-        : `Atrapasteis a ${killer.name}, pero fallasteis en la reconstrucción del crimen.`,
-      killerName: killer.name,
-      solution: localState.solution,
-      victim: localState.victim
-    });
+    if (isCorrect && localState.accIndex !== localState.killerIndex) {
+      localState.localWinners.push(player.name);
+    }
+
+    localState.accIndex++;
+    if (localState.accIndex < localState.players.length) {
+      prepareLocalAccusationPass();
+    } else {
+      const killer = localState.players[localState.killerIndex];
+      renderFinalResult({
+        winners: localState.localWinners,
+        killerName: killer.name,
+        solution: localState.solution,
+        victim: localState.victim
+      });
+    }
   } else {
-    socket.emit('submitAccusation', { roomCode: currentRoom.code, guess });
+    document.getElementById('accusation-form').classList.add('hidden');
+    document.getElementById('accusation-status').innerText = 'Acusación enviada. Esperando al resto de jugadores...';
+    socket.emit('submitIndividualAccusation', { roomCode: currentRoom?.code, guess });
   }
 }
 
 // PANTALLA FINAL
 function renderFinalResult(res) {
   const title = document.getElementById('result-title');
-  if (res.winner === 'INOCENTES') {
-    title.innerText = '🎉 ¡GANAN LOS INOCENTES!';
+  const winnersBox = document.getElementById('result-winners-box');
+
+  if (res.winners && res.winners.length > 0) {
+    title.innerText = '🎉 ¡CASO RESUELTO!';
     title.style.color = '#2ed573';
+    winnersBox.innerHTML = `<p><strong>Ganadores (acertaron las 3 claves):</strong></p><p style="color:#2ed573; font-size:1.2rem; font-weight:bold;">🏆 ${res.winners.join(', ')}</p>`;
   } else {
     title.innerText = '🔪 ¡GANA EL ASESINO!';
     title.style.color = '#ff4757';
+    winnersBox.innerHTML = `<p>Nadie logró acertar las 3 claves del crimen. <strong>${res.killerName}</strong> se salió con la suya.</p>`;
   }
 
-  document.getElementById('result-reason').innerText = res.reason;
   document.getElementById('result-solution').innerHTML = `
     <li>Víctima: <strong>${res.victim}</strong></li>
     <li>Jugador Asesino: <strong>${res.killerName}</strong></li>
