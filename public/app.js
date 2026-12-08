@@ -1,4 +1,10 @@
 const socket = io();
+socket.on('connect', () => {
+  if (!isLocal && currentRoom && currentRoom.code) {
+    socket.emit('syncRoom', { roomCode: currentRoom.code });
+  }
+});
+
 let currentRoom = null;
 let isLocal = false;
 
@@ -177,6 +183,7 @@ function startOnlineGame() {
 }
 
 socket.on('gameStarted', (data) => {
+  socket.emit('syncRoom', { roomCode: currentRoom?.code });
   const myData = data.assignments[myPlayerId];
   if (!myData) return alert("No se encontró tu rol en la sala.");
 
