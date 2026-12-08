@@ -5,7 +5,10 @@ const path = require('path');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, {
+  pingTimeout: 60000,
+  pingInterval: 25000
+});
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -22,44 +25,78 @@ function generateRoomCode() {
 }
 
 io.on('connection', (socket) => {
-  socket.on('createRoom', ({ playerName, victimName, customLists }) => {
+  // Reconexión automática si el móvil se bloqueó o cambió de pestaña
+  socket.on('rejoinRoom', ({ roomCode, playerId }) => {
+    const code = roomCode?.toUpperCase().trim();
+    const room = rooms[code];
+    if (!room) return;
+
+    const player = room.players.find(p => p.playerId === playerId);
+    if (player) {
+      player.socketId = socket.id;
+      if (room.hostPlayerId === playerId) {
+        room.hostSocketId = socket.id;
+      }
+      socket.roomCode = code;
+      socket.playerId = playerId;
+      socket.join(code);
+    }
+  });
+
+  socket.on('createRoom', ({ playerName, playerId, victimName, customLists }) => {
     const roomCode = generateRoomCode();
     rooms[roomCode] = {
       code: roomCode,
       victim: victimName || "Don Misterio",
-      host: socket.id,
-      players: [{ id: socket.id, name: playerName }],
+      hostPlayerId: playerId,
+      hostSocketId: socket.id,
+      players: [{ playerId, socketId: socket.id, name: playerName }],
       started: false,
       turnIndex: 0,
       round: 1,
       accusations: {},
       solution: null,
-      killerId: null,
+      killerPlayerId: null,
       lists: null,
       customLists: customLists || null
     };
     socket.roomCode = roomCode;
+    socket.playerId = playerId;
     socket.join(roomCode);
     socket.emit('roomCreated', rooms[roomCode]);
   });
 
-  socket.on('joinRoom', ({ roomCode, playerName }) => {
+  socket.on('joinRoom', ({ roomCode, playerName, playerId }) => {
     const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
     if (!room) return socket.emit('errorMsg', 'Sala no encontrada');
     if (room.started) return socket.emit('errorMsg', 'La partida ya ha empezado');
     if (room.players.length >= 12) return socket.emit('errorMsg', 'Sala llena (máx. 12)');
 
-    room.players.push({ id: socket.id, name: playerName });
+    const existing = room.players.find(p => p.playerId === playerId);
+    if (existing) {
+      existing.socketId = socket.id;
+      existing.name = playerName;
+    } else {
+      room.players.push({ playerId, socketId: socket.id, name: playerName });
+    }
+
     socket.roomCode = code;
+    socket.playerId = playerId;
     socket.join(code);
     io.to(code).emit('updateRoom', room);
   });
 
-  socket.on('startGame', (roomCode) => {
-    const code = roomCode || socket.roomCode;
+  socket.on('startGame', ({ roomCode, playerId }) => {
+    const code = (roomCode || socket.roomCode)?.toUpperCase().trim();
     const room = rooms[code];
-    if (!room || room.host !== socket.id || room.players.length < 3) return;
+    if (!room) return socket.emit('errorMsg', 'La sala caducó. Crea una nueva.');
+    if (room.hostPlayerId !== playerId && room.hostSocketId !== socket.id) {
+      return socket.emit('errorMsg', 'Solo el creador de la sala puede iniciar.');
+    }
+    if (room.players.length < 3) {
+      return socket.emit('errorMsg', 'Se necesitan al menos 3 jugadores.');
+    }
 
     room.started = true;
     room.accusations = {};
@@ -93,7 +130,7 @@ io.on('connection', (socket) => {
     ].sort(() => Math.random() - 0.5);
 
     const killerIndex = Math.floor(Math.random() * count);
-    room.killerId = room.players[killerIndex].id;
+    room.killerPlayerId = room.players[killerIndex].playerId;
     const maxRounds = count <= 6 ? 3 : 2;
 
     room.players.forEach((player, idx) => {
@@ -107,7 +144,7 @@ io.on('connection', (socket) => {
       };
 
       if (idx === killerIndex) {
-        io.to(player.id).emit('roleAssigned', {
+        io.to(player.socketId).emit('roleAssigned', {
           ...basePayload,
           role: 'ASESINO',
           solution: room.solution
@@ -116,7 +153,7 @@ io.on('connection', (socket) => {
         const innocentsCount = count - 1;
         const innocentPos = idx < killerIndex ? idx : idx - 1;
         const myClues = clues.filter((_, cIdx) => cIdx % innocentsCount === innocentPos);
-        io.to(player.id).emit('roleAssigned', {
+        io.to(player.socketId).emit('roleAssigned', {
           ...basePayload,
           role: 'INOCENTE',
           clues: myClues
@@ -125,9 +162,8 @@ io.on('connection', (socket) => {
     });
   });
 
-  // Control fiable de turnos
   socket.on('nextTurn', (roomCode) => {
-    const code = roomCode || socket.roomCode;
+    const code = (roomCode || socket.roomCode)?.toUpperCase().trim();
     const room = rooms[code];
     if (!room) return;
 
@@ -142,23 +178,23 @@ io.on('connection', (socket) => {
     });
   });
 
-  // Acusación individual de cada jugador
-  socket.on('submitIndividualAccusation', ({ roomCode, guess }) => {
-    const code = roomCode || socket.roomCode;
+  socket.on('submitIndividualAccusation', ({ roomCode, playerId, guess }) => {
+    const code = (roomCode || socket.roomCode)?.toUpperCase().trim();
     const room = rooms[code];
     if (!room) return;
 
-    room.accusations[socket.id] = guess;
+    const pId = playerId || socket.playerId;
+    room.accusations[pId] = guess;
     const count = Object.keys(room.accusations).length;
     io.to(code).emit('accusationProgress', { count, total: room.players.length });
 
     if (count === room.players.length) {
-      const killerPlayer = room.players.find(p => p.id === room.killerId);
+      const killerPlayer = room.players.find(p => p.playerId === room.killerPlayerId);
       const winners = [];
 
       room.players.forEach(p => {
-        if (p.id === room.killerId) return; // El asesino no gana por acertar
-        const g = room.accusations[p.id];
+        if (p.playerId === room.killerPlayerId) return;
+        const g = room.accusations[p.playerId];
         if (
           g &&
           g.suspect === room.solution.suspect &&
