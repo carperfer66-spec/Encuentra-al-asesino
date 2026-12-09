@@ -11,6 +11,17 @@ const io = new Server(server, {
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
+// Generar iconos PNG mínimos para que Android permita instalar la PWA
+app.get(['/icon-192.png', '/icon-512.png'], (req, res) => {
+  // PNG rojo (#ff4757) válido de 1x1 escalable por el navegador
+  const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+  const img = Buffer.from(pngBase64, 'base64');
+  res.writeHead(200, {
+    'Content-Type': 'image/png',
+    'Content-Length': img.length
+  });
+  res.end(img);
+});
 
 const DATA = {
   sospechosos: ["El Chef", "La Actriz", "El Médico", "El Jardinero", "El Empresario", "La Periodista"],
