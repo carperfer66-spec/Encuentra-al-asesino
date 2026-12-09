@@ -3,6 +3,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
 const zlib = require('zlib');
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -10,13 +11,11 @@ const io = new Server(server, {
   pingInterval: 25000
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
-// Generar iconos PNG mínimos para que Android permita instalar la PWA
+// Generar iconos PNG reales con lupa para que Android permita instalar la PWA
 function createAppIconPNG(size) {
   const width = size, height = size;
   const raw = Buffer.alloc((width * 3 + 1) * height);
 
-  // Coordenadas proporcionales de la lupa
   const cx = size * 0.44;
   const cy = size * 0.44;
   const rOuter = size * 0.24;
@@ -30,22 +29,16 @@ function createAppIconPNG(size) {
     raw[rowStart] = 0;
     for (let x = 0; x < width; x++) {
       const px = rowStart + 1 + x * 3;
-
-      // Fondo oscuro (#121212)
       let r = 18, g = 18, b = 18;
 
       const dx = x - cx;
       const dy = y - cy;
       const dist = Math.sqrt(dx * dx + dy * dy);
 
-      // Aro exterior de la lupa (#ff4757)
       if (dist >= rInner && dist <= rOuter) {
         r = 255; g = 71; b = 87;
-      }
-      // Cristal interior ligeramente azulado (#1e272e)
-      else if (dist < rInner) {
+      } else if (dist < rInner) {
         r = 30; g = 39; b = 46;
-        // Pequeño reflejo blanco en el cristal
         const refDx = x - (cx - rInner * 0.4);
         const refDy = y - (cy - rInner * 0.4);
         if (Math.sqrt(refDx * refDx + refDy * refDy) < rInner * 0.22) {
@@ -53,7 +46,6 @@ function createAppIconPNG(size) {
         }
       }
 
-      // Mango diagonal de la lupa (#ff4757)
       if (x >= handleStart && x <= handleEnd && y >= handleStart && y <= handleEnd) {
         if (Math.abs(x - y) <= handleThickness) {
           r = 255; g = 71; b = 87;
@@ -107,14 +99,50 @@ app.get('/icon-512.png', (req, res) => {
   res.type('png').send(createAppIconPNG(512));
 });
 
+app.get('/manifest.json', (req, res) => {
+  res.json({
+    id: "/",
+    name: "Coartada Express",
+    short_name: "Coartada",
+    description: "Juego de deducción tipo Cluedo para 3-12 jugadores",
+    start_url: "/",
+    scope: "/",
+    display: "standalone",
+    orientation: "portrait",
+    background_color: "#121212",
+    theme_color: "#ff4757",
+    icons: [
+      {
+        src: "/icon-192.png",
+        sizes: "192x192",
+        type: "image/png",
+        purpose: "any"
+      },
+      {
+        src: "/icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "any"
+      }
+    ]
+  });
+});
 
+app.get('/sw.js', (req, res) => {
+  res.type('application/javascript').send(`
+    self.addEventListener('install', (e) => self.skipWaiting());
+    self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
+    self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request)));
+  `);
+});
+
+app.use(express.static(path.join(__dirname, 'public')));
 
 const DATA = {
   sospechosos: ["El Chef", "La Actriz", "El Médico", "El Jardinero", "El Empresario", "La Periodista"],
   armas: ["Candelabro", "Veneno", "Cuerda", "Cuchillo", "Estatua", "Pistola Silenciada"],
   lugares: ["Cocina", "Biblioteca", "Jardín", "Sótano", "Despacho", "Terraza"]
 };
-
 const rooms = {};
 
 function generateRoomCode() {
@@ -122,7 +150,7 @@ function generateRoomCode() {
 }
 
 io.on('connection', (socket) => {
-    socket.on('syncRoom', ({ roomCode }) => {
+  socket.on('syncRoom', ({ roomCode }) => {
     const code = roomCode?.toUpperCase().trim();
     if (code && rooms[code]) {
       socket.join(code);
@@ -226,7 +254,6 @@ io.on('connection', (socket) => {
       }
     });
 
-    // Emitir a toda la sala a la vez
     io.to(code).emit('gameStarted', {
       victim: room.victim,
       allLists: room.lists,
