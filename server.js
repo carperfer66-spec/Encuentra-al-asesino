@@ -12,14 +12,54 @@ const io = new Server(server, {
 
 app.use(express.static(path.join(__dirname, 'public')));
 // Generar iconos PNG mínimos para que Android permita instalar la PWA
-function createSolidPNG(size, r, g, b) {
+function createAppIconPNG(size) {
   const width = size, height = size;
   const raw = Buffer.alloc((width * 3 + 1) * height);
+
+  // Coordenadas proporcionales de la lupa
+  const cx = size * 0.44;
+  const cy = size * 0.44;
+  const rOuter = size * 0.24;
+  const rInner = size * 0.16;
+  const handleStart = size * 0.59;
+  const handleEnd = size * 0.80;
+  const handleThickness = size * 0.045;
+
   for (let y = 0; y < height; y++) {
     const rowStart = y * (width * 3 + 1);
     raw[rowStart] = 0;
     for (let x = 0; x < width; x++) {
       const px = rowStart + 1 + x * 3;
+
+      // Fondo oscuro (#121212)
+      let r = 18, g = 18, b = 18;
+
+      const dx = x - cx;
+      const dy = y - cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+
+      // Aro exterior de la lupa (#ff4757)
+      if (dist >= rInner && dist <= rOuter) {
+        r = 255; g = 71; b = 87;
+      }
+      // Cristal interior ligeramente azulado (#1e272e)
+      else if (dist < rInner) {
+        r = 30; g = 39; b = 46;
+        // Pequeño reflejo blanco en el cristal
+        const refDx = x - (cx - rInner * 0.4);
+        const refDy = y - (cy - rInner * 0.4);
+        if (Math.sqrt(refDx * refDx + refDy * refDy) < rInner * 0.22) {
+          r = 245; g = 246; b = 250;
+        }
+      }
+
+      // Mango diagonal de la lupa (#ff4757)
+      if (x >= handleStart && x <= handleEnd && y >= handleStart && y <= handleEnd) {
+        if (Math.abs(x - y) <= handleThickness) {
+          r = 255; g = 71; b = 87;
+        }
+      }
+
       raw[px] = r; raw[px + 1] = g; raw[px + 2] = b;
     }
   }
@@ -48,8 +88,8 @@ function createSolidPNG(size, r, g, b) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // 8-bit
-  ihdr[9] = 2; // RGB
+  ihdr[8] = 8;
+  ihdr[9] = 2;
 
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
@@ -60,12 +100,13 @@ function createSolidPNG(size, r, g, b) {
 }
 
 app.get('/icon-192.png', (req, res) => {
-  res.type('png').send(createSolidPNG(192, 255, 71, 87));
+  res.type('png').send(createAppIconPNG(192));
 });
 
 app.get('/icon-512.png', (req, res) => {
-  res.type('png').send(createSolidPNG(512, 255, 71, 87));
+  res.type('png').send(createAppIconPNG(512));
 });
+
 
 
 const DATA = {
