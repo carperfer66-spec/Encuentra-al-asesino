@@ -220,7 +220,7 @@ socket.on('errorMsg', (msg) => alert(msg));
 function renderRoleHTML(data) {
   if (data.role === 'ASESINO') {
     return `
-      <span class="badge killer">ERES EL ASESINO</span>
+      <span class="badge killer">ERES EL COMPLÍCE</span>
       <p>Mataste a <strong>${data.victim}</strong>.</p>
       <p><strong>Tu crimen real (miente para ocultarlo):</strong></p>
       <ul>
@@ -350,17 +350,18 @@ function renderFinalResult(res) {
     title.style.color = '#2ed573';
     winnersBox.innerHTML = `<p><strong>Ganadores (acertaron las 3 claves):</strong></p><p style="color:#2ed573; font-size:1.2rem; font-weight:bold;">🏆 ${res.winners.join(', ')}</p>`;
   } else {
-    title.innerText = '🔪 ¡GANA EL ASESINO!';
+    title.innerText = '🕵️‍♂️ ¡GANA EL CÓMPLICE!';
     title.style.color = '#ff4757';
-    winnersBox.innerHTML = `<p>Nadie logró acertar las 3 claves del crimen. <strong>${res.killerName}</strong> se salió con la suya.</p>`;
+    winnersBox.innerHTML = `<p>Nadie logró acertar las 3 claves del crimen. <strong>${res.killerName}</strong> logró encubrir al culpable.</p>`;
   }
 
   document.getElementById('result-solution').innerHTML = `
     <li>Víctima: <strong>${res.victim}</strong></li>
-    <li>Jugador Asesino: <strong>${res.killerName}</strong></li>
-    <li>Sospechoso ejecutante: <strong>${res.solution.suspect}</strong></li>
+    <li>Jugador Cómplice: <strong>${res.killerName}</strong></li>
+    <li>Asesino real: <strong>${res.solution.suspect}</strong></li>
     <li>Arma utilizada: <strong>${res.solution.weapon}</strong></li>
     <li>Lugar del crimen: <strong>${res.solution.place}</strong></li>
   `;
   showScreen('screen-result');
 }
+
