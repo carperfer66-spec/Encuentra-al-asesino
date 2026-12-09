@@ -220,8 +220,8 @@ socket.on('errorMsg', (msg) => alert(msg));
 function renderRoleHTML(data) {
   if (data.role === 'ASESINO') {
     return `
-      <span class="badge killer">ERES EL COMPLÍCE</span>
-      <p>Mataste a <strong>${data.victim}</strong>.</p>
+      <span class="badge killer">ERES EL CÓMPLICE</span>
+      <p>Eres Cómplice de la muerte de <strong>${data.victim}</strong>.</p>
       <p><strong>Tu crimen real (miente para ocultarlo):</strong></p>
       <ul>
         <li>Sospechoso: <strong>${data.solution.suspect}</strong></li>
