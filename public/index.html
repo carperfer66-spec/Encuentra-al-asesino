@@ -4,6 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Coartada Express</title>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coartada Express</title>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#ff4757">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  
   <style>
     body { font-family: system-ui, sans-serif; background: #121212; color: #f5f5f5; margin: 0; padding: 20px; display: flex; justify-content: center; }
     .container { max-width: 420px; width: 100%; }
@@ -154,5 +164,12 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="app.js"></script>
-</body>
+script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js');
+      });
+    }
+  </script>
+  </body>
 </html>
