@@ -208,7 +208,7 @@ io.on('connection', (socket) => {
     room.round = 1;
 
     const count = room.players.length;
-        const diff = room.difficulty || 'auto';
+    const diff = room.difficulty || 'auto';
     const listSize = diff === 'auto' ? (count <= 4 ? 3 : (count <= 8 ? 4 : 6)) : parseInt(diff);
 
 
