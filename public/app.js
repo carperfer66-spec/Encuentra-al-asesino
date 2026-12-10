@@ -130,6 +130,7 @@ function nextLocalPass() {
     isBotMode = false;
     document.getElementById('my-role-card').innerHTML = `<p style="color:#aaa; font-size:0.9rem;">Modo 1 Móvil: Los roles están ocultos. ¡Usad la memoria!</p>`;
     localState.playerNotes = {}; // Aquí guardaremos las notas separadas de cada jugador
+    setupRoleVisibility();
     setupNotesVisibility();
     updateTurnUI(localState.players, localState.turnIndex, localState.round, localState.maxRounds);
     showScreen('screen-game');
@@ -198,6 +199,8 @@ socket.on('gameStarted', (data) => {
     ...myData,
     victim: data.victim
   });
+  setupRoleVisibility();
+  setupNotesVisibility(); 
   renderNotes(data.allLists);
   updateTurnUI(data.players, data.turnIndex, data.round, data.maxRounds);
   showScreen('screen-game');
@@ -240,6 +243,47 @@ function renderRoleHTML(data) {
       <ul>${list}</ul>`;
   }
 }
+function setupRoleVisibility() {
+  const btn = document.getElementById('btn-toggle-role');
+  const card = document.getElementById('my-role-card');
+  if (!btn || !card) return;
+
+  card.classList.add('hidden');
+  btn.style.background = '#2f3542';
+
+  if (isLocal && !isBotMode) {
+    const currentPlayer = localState.players[localState.turnIndex];
+    btn.innerText = `🕵️‍♂️ Ver Rol Secreto de ${currentPlayer.name}`;
+  } else {
+    btn.innerText = `🕵️‍♂️ Ver mi Rol y Pistas Secretas`;
+  }
+}
+
+function toggleMyRole() {
+  const btn = document.getElementById('btn-toggle-role');
+  const card = document.getElementById('my-role-card');
+
+  if (card.classList.contains('hidden')) {
+    if (isLocal && !isBotMode) {
+      const currentPlayer = localState.players[localState.turnIndex];
+      card.innerHTML = renderRoleHTML({ ...currentPlayer, victim: localState.victim });
+    }
+    card.classList.remove('hidden');
+    btn.innerText = `🙈 Ocultar Rol Secreto`;
+    btn.style.background = '#ff4757';
+  } else {
+    card.classList.add('hidden');
+    btn.style.background = '#2f3542';
+    if (isLocal && !isBotMode) {
+      const currentPlayer = localState.players[localState.turnIndex];
+      btn.innerText = `🕵️‍♂️ Ver Rol Secreto de ${currentPlayer.name}`;
+    } else {
+      btn.innerText = `🕵️‍♂️ Ver mi Rol y Pistas Secretas`;
+    }
+  }
+}
+
+
 function setupNotesVisibility() {
   const toggleBtn = document.getElementById('btn-toggle-notes');
   const wrapper = document.getElementById('notes-wrapper');
@@ -290,23 +334,6 @@ function saveCurrentLocalNotes(playerId) {
     saved.push({ checked, who });
   });
   localState.playerNotes[playerId] = saved;
-}
-function setupNotesVisibility() {
-  const toggleBtn = document.getElementById('btn-toggle-notes');
-  const wrapper = document.getElementById('notes-wrapper');
-  const title = document.getElementById('notes-title');
-
-  if (isLocal && !isBotMode) {
-    const currentPlayer = localState.players[localState.turnIndex];
-    toggleBtn.classList.remove('hidden');
-    toggleBtn.innerText = `👁️ Ver Libreta Secreta de ${currentPlayer.name}`;
-    wrapper.classList.add('hidden');
-    title.innerText = `📝 Libreta Secreta de ${currentPlayer.name}`;
-  } else {
-    toggleBtn.classList.add('hidden');
-    wrapper.classList.remove('hidden');
-    title.innerText = `📝 Tu Bloc de Notas (Solo tú lo ves)`;
-  }
 }
 
 function toggleLocalNotes() {
@@ -396,6 +423,7 @@ function advanceTurn() {
       localState.turnIndex = 0;
       localState.round++;
     }
+    setupRoleVisibility();
     setupNotesVisibility();
     updateTurnUI(localState.players, localState.turnIndex, localState.round, localState.maxRounds);
   } else {
@@ -576,7 +604,8 @@ function startBotGame() {
     ...playersData[0],
     victim
   });
-
+  setupRoleVisibility();
+  setupNotesVisibility();
   renderNotes(botState.lists);
   document.getElementById('bot-arena').classList.remove('hidden');
   document.getElementById('btn-next-turn').classList.add('hidden');
