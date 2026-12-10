@@ -237,13 +237,42 @@ function renderRoleHTML(data) {
       <ul>${list}</ul>`;
   }
 }
-
 function renderNotes(lists) {
-  const all = [...lists.suspects, ...lists.weapons, ...lists.places];
-  document.getElementById('notes-container').innerHTML = all.map(item => `
-    <label><input type="checkbox" style="width:auto; margin-right:8px;"> ${item}</label>
-  `).join('');
+  // Obtenemos los nombres de los jugadores según el modo en el que estemos
+  let playerNames = [];
+  if (typeof isBotMode !== 'undefined' && isBotMode && botState.players) {
+    playerNames = botState.players.map(p => p.name);
+  } else if (isLocal && localState.players) {
+    playerNames = localState.players.map(p => p.name);
+  } else if (currentRoom && currentRoom.players) {
+    playerNames = currentRoom.players.map(p => p.name);
+  }
+
+  const playerOptions = `<option value="">-- ¿Quién lo descartó? --</option>` +
+    playerNames.map(name => `<option value="${name}">🗣️ ${name}</option>`).join('');
+
+  const buildSection = (title, items) => `
+    <div style="margin-top: 10px; margin-bottom: 5px; font-weight: bold; color: #ff4757; font-size: 0.9rem;">${title}</div>
+    ${items.map(item => `
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; background: #1e272e; padding: 6px 8px; border-radius: 6px;">
+        <label style="display: flex; align-items: center; margin: 0; flex: 1; font-size: 0.9rem; cursor: pointer;">
+          <input type="checkbox" style="width: auto; margin-right: 8px;" onchange="this.parentElement.style.textDecoration = this.checked ? 'line-through' : 'none'; this.parentElement.style.opacity = this.checked ? '0.5' : '1';">
+          <span>${item}</span>
+        </label>
+        <select style="width: auto; max-width: 145px; padding: 4px; font-size: 0.8rem; margin: 0; background: #121212; color: #f1f2f6; border: 1px solid #444; border-radius: 4px;">
+          ${playerOptions}
+        </select>
+      </div>
+    `).join('')}
+  `;
+
+  document.getElementById('notes-container').innerHTML =
+    buildSection('👤 SOSPECHOSOS', lists.suspects) +
+    buildSection('🔪 ARMAS', lists.weapons) +
+    buildSection('🏠 LUGARES', lists.places);
 }
+
+
 
 function advanceTurn() {
   if (isLocal) {
