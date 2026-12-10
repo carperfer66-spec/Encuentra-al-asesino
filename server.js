@@ -172,6 +172,7 @@ io.on('connection', (socket) => {
       killerPlayerId: null,
       lists: null,
       customLists: customLists || null
+      difficulty: difficulty || 'auto'
     };
     socket.join(roomCode);
     socket.emit('roomCreated', rooms[roomCode]);
@@ -207,7 +208,9 @@ io.on('connection', (socket) => {
     room.round = 1;
 
     const count = room.players.length;
-    const listSize = count <= 4 ? 3 : (count <= 8 ? 4 : 6);
+        const diff = room.difficulty || 'auto';
+    const listSize = diff === 'auto' ? (count <= 4 ? 3 : (count <= 8 ? 4 : 6)) : parseInt(diff);
+
 
     const sourceData = room.customLists || DATA;
     const suspects = [...sourceData.sospechosos].slice(0, listSize);
