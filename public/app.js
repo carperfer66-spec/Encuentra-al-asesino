@@ -127,12 +127,15 @@ function nextLocalPass() {
   if (localState.passIndex < localState.players.length) {
     prepareLocalPass();
   } else {
+    isBotMode = false;
     document.getElementById('my-role-card').innerHTML = `<p style="color:#aaa; font-size:0.9rem;">Modo 1 Móvil: Los roles están ocultos. ¡Usad la memoria!</p>`;
-    renderNotes(localState.lists);
+    localState.playerNotes = {}; // Aquí guardaremos las notas separadas de cada jugador
+    setupNotesVisibility();
     updateTurnUI(localState.players, localState.turnIndex, localState.round, localState.maxRounds);
     showScreen('screen-game');
   }
 }
+
 
 // ==========================================
 // MODO VARIOS MÓVILES (ONLINE)
@@ -237,8 +240,106 @@ function renderRoleHTML(data) {
       <ul>${list}</ul>`;
   }
 }
-function renderNotes(lists) {
-  // Obtenemos los nombres de los jugadores según el modo en el que estemos
+function setupNotesVisibility() {
+  const toggleBtn = document.getElementById('btn-toggle-notes');
+  const wrapper = document.getElementById('notes-wrapper');
+  const title = document.getElementById('notes-title');
+
+  if (isLocal && !isBotMode) {
+    // En 1 solo móvil, empezamos con la libreta oculta
+    const currentPlayer = localState.players[localState.turnIndex];
+    toggleBtn.classList.remove('hidden');
+    toggleBtn.innerText = `👁️ Ver Libreta Secreta de ${currentPlayer.name}`;
+    wrapper.classList.add('hidden');
+    title.innerText = `📝 Libreta Secreta de ${currentPlayer.name}`;
+  } else {
+    // En Online o vs Bots, la libreta siempre se ve
+    toggleBtn.classList.add('hidden');
+    wrapper.classList.remove('hidden');
+    title.innerText = `📝 Tu Bloc de Notas (Solo tú lo ves)`;
+  }
+}
+
+function toggleLocalNotes() {
+  const toggleBtn = document.getElementById('btn-toggle-notes');
+  const wrapper = document.getElementById('notes-wrapper');
+  const currentPlayer = localState.players[localState.turnIndex];
+
+  if (wrapper.classList.contains('hidden')) {
+    // Al abrirla, cargamos las notas exclusivas de este jugador
+    renderNotes(localState.lists, currentPlayer.id);
+    wrapper.classList.remove('hidden');
+    toggleBtn.innerText = `🙈 Ocultar Libreta de ${currentPlayer.name}`;
+    toggleBtn.style.background = '#ff4757';
+  } else {
+    // Al cerrarla, guardamos sus notas y la ocultamos
+    saveCurrentLocalNotes(currentPlayer.id);
+    wrapper.classList.add('hidden');
+    toggleBtn.innerText = `👁️ Ver Libreta Secreta de ${currentPlayer.name}`;
+    toggleBtn.style.background = '#3742fa';
+  }
+}
+
+function saveCurrentLocalNotes(playerId) {
+  if (!localState.playerNotes) localState.playerNotes = {};
+  const rows = document.querySelectorAll('#notes-container .note-row');
+  const saved = [];
+  rows.forEach(row => {
+    const checked = row.querySelector('input[type="checkbox"]').checked;
+    const who = row.querySelector('select').value;
+    saved.push({ checked, who });
+  });
+  localState.playerNotes[playerId] = saved;
+}
+function setupNotesVisibility() {
+  const toggleBtn = document.getElementById('btn-toggle-notes');
+  const wrapper = document.getElementById('notes-wrapper');
+  const title = document.getElementById('notes-title');
+
+  if (isLocal && !isBotMode) {
+    const currentPlayer = localState.players[localState.turnIndex];
+    toggleBtn.classList.remove('hidden');
+    toggleBtn.innerText = `👁️ Ver Libreta Secreta de ${currentPlayer.name}`;
+    wrapper.classList.add('hidden');
+    title.innerText = `📝 Libreta Secreta de ${currentPlayer.name}`;
+  } else {
+    toggleBtn.classList.add('hidden');
+    wrapper.classList.remove('hidden');
+    title.innerText = `📝 Tu Bloc de Notas (Solo tú lo ves)`;
+  }
+}
+
+function toggleLocalNotes() {
+  const toggleBtn = document.getElementById('btn-toggle-notes');
+  const wrapper = document.getElementById('notes-wrapper');
+  const currentPlayer = localState.players[localState.turnIndex];
+
+  if (wrapper.classList.contains('hidden')) {
+    renderNotes(localState.lists, currentPlayer.id);
+    wrapper.classList.remove('hidden');
+    toggleBtn.innerText = `🙈 Ocultar Libreta de ${currentPlayer.name}`;
+    toggleBtn.style.background = '#ff4757';
+  } else {
+    saveCurrentLocalNotes(currentPlayer.id);
+    wrapper.classList.add('hidden');
+    toggleBtn.innerText = `👁️ Ver Libreta Secreta de ${currentPlayer.name}`;
+    toggleBtn.style.background = '#3742fa';
+  }
+}
+
+function saveCurrentLocalNotes(playerId) {
+  if (!localState.playerNotes) localState.playerNotes = {};
+  const rows = document.querySelectorAll('#notes-container .note-row');
+  const saved = [];
+  rows.forEach(row => {
+    const checked = row.querySelector('input[type="checkbox"]').checked;
+    const who = row.querySelector('select').value;
+    saved.push({ checked, who });
+  });
+  localState.playerNotes[playerId] = saved;
+}
+
+function renderNotes(lists, localPlayerId = null) {
   let playerNames = [];
   if (typeof isBotMode !== 'undefined' && isBotMode && botState.players) {
     playerNames = botState.players.map(p => p.name);
@@ -248,22 +349,32 @@ function renderNotes(lists) {
     playerNames = currentRoom.players.map(p => p.name);
   }
 
-  const playerOptions = `<option value="">-- ¿Quién lo descartó? --</option>` +
-    playerNames.map(name => `<option value="${name}">🗣️ ${name}</option>`).join('');
+  const savedData = (localPlayerId !== null && localState.playerNotes && localState.playerNotes[localPlayerId])
+    ? localState.playerNotes[localPlayerId]
+    : [];
+
+  let rowIndex = 0;
 
   const buildSection = (title, items) => `
     <div style="margin-top: 10px; margin-bottom: 5px; font-weight: bold; color: #ff4757; font-size: 0.9rem;">${title}</div>
-    ${items.map(item => `
-      <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; background: #1e272e; padding: 6px 8px; border-radius: 6px;">
-        <label style="display: flex; align-items: center; margin: 0; flex: 1; font-size: 0.9rem; cursor: pointer;">
-          <input type="checkbox" style="width: auto; margin-right: 8px;" onchange="this.parentElement.style.textDecoration = this.checked ? 'line-through' : 'none'; this.parentElement.style.opacity = this.checked ? '0.5' : '1';">
-          <span>${item}</span>
-        </label>
-        <select style="width: auto; max-width: 145px; padding: 4px; font-size: 0.8rem; margin: 0; background: #121212; color: #f1f2f6; border: 1px solid #444; border-radius: 4px;">
-          ${playerOptions}
-        </select>
-      </div>
-    `).join('')}
+    ${items.map(item => {
+      const state = savedData[rowIndex] || { checked: false, who: "" };
+      rowIndex++;
+      const playerOptions = `<option value="">-- ¿Quién lo descartó? --</option>` +
+        playerNames.map(name => `<option value="${name}" ${state.who === name ? 'selected' : ''}>🗣️ ${name}</option>`).join('');
+
+      return `
+        <div class="note-row" style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; background: #1e272e; padding: 6px 8px; border-radius: 6px;">
+          <label style="display: flex; align-items: center; margin: 0; flex: 1; font-size: 0.9rem; cursor: pointer; text-decoration: ${state.checked ? 'line-through' : 'none'}; opacity: ${state.checked ? '0.5' : '1'};">
+            <input type="checkbox" ${state.checked ? 'checked' : ''} style="width: auto; margin-right: 8px;" onchange="this.parentElement.style.textDecoration = this.checked ? 'line-through' : 'none'; this.parentElement.style.opacity = this.checked ? '0.5' : '1';">
+            <span>${item}</span>
+          </label>
+          <select style="width: auto; max-width: 145px; padding: 4px; font-size: 0.8rem; margin: 0; background: #121212; color: #f1f2f6; border: 1px solid #444; border-radius: 4px;">
+            ${playerOptions}
+          </select>
+        </div>
+      `;
+    }).join('')}
   `;
 
   document.getElementById('notes-container').innerHTML =
@@ -272,20 +383,26 @@ function renderNotes(lists) {
     buildSection('🏠 LUGARES', lists.places);
 }
 
-
-
 function advanceTurn() {
-  if (isLocal) {
+  if (isLocal && !isBotMode) {
+    // Si la libreta estaba abierta, la guardamos y la cerramos antes de pasar el móvil
+    const wrapper = document.getElementById('notes-wrapper');
+    if (!wrapper.classList.contains('hidden')) {
+      saveCurrentLocalNotes(localState.players[localState.turnIndex].id);
+    }
+
     localState.turnIndex++;
     if (localState.turnIndex >= localState.players.length) {
       localState.turnIndex = 0;
       localState.round++;
     }
+    setupNotesVisibility();
     updateTurnUI(localState.players, localState.turnIndex, localState.round, localState.maxRounds);
   } else {
     socket.emit('nextTurn', { roomCode: currentRoom?.code });
   }
 }
+
 
 function updateTurnUI(players, turnIndex, round, maxRounds) {
   const banner = document.getElementById('turn-banner');
