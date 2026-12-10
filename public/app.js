@@ -365,7 +365,7 @@ function renderFinalResult(res) {
   showScreen('screen-result');
 }
 // ==========================================
-// MODO 1 JUGADOR VS BOTS
+// MODO 1 JUGADOR VS BOTS (CON AVANCE MANUAL)
 // ==========================================
 let isBotMode = false;
 let botState = {};
@@ -470,9 +470,17 @@ function runBotTurn() {
       </div>
     `;
   } else {
-    controls.innerHTML = `<p style="color:#aaa; font-size:0.9rem;">${current.name} está pensando a quién preguntar...</p>`;
-    setTimeout(() => executeBotQuestion(current), 1500);
+    executeBotQuestion(current);
   }
+}
+
+function showBotContinueButton() {
+  const controls = document.getElementById('bot-controls');
+  controls.innerHTML = `
+    <button onclick="advanceBotTurn()" class="secondary" style="margin-top:8px; width:100%;">
+      Siguiente Turno ➡️
+    </button>
+  `;
 }
 
 function askBot(category) {
@@ -485,7 +493,7 @@ function askBot(category) {
     <strong>${human.name}</strong> pregunta a <strong>${targetBot.name}</strong> sobre el <em>${translateCat(category)}</em>.<br>
     💬 <strong>${targetBot.name}:</strong> "${answer}"
   `;
-  nextBotTurn();
+  showBotContinueButton();
 }
 
 function executeBotQuestion(askerBot) {
@@ -525,7 +533,7 @@ function executeBotQuestion(askerBot) {
       <strong>${askerBot.name}</strong> pregunta a <strong>${target.name}</strong> sobre el <em>${translateCat(randomCat)}</em>.<br>
       💬 <strong>${target.name}:</strong> "${answer}"
     `;
-    nextBotTurn();
+    showBotContinueButton();
   }
 }
 
@@ -536,7 +544,7 @@ function humanReplies(askerName, replyText) {
     <strong>${askerName}</strong> te preguntó.<br>
     💬 <strong>Tú respondiste:</strong> "${cleanReply}"
   `;
-  nextBotTurn();
+  showBotContinueButton();
 }
 
 function getBotAnswer(bot, category) {
@@ -567,13 +575,13 @@ function translateCat(cat) {
   return 'Lugar';
 }
 
-function nextBotTurn() {
+function advanceBotTurn() {
   botState.turnIndex++;
   if (botState.turnIndex >= botState.players.length) {
     botState.turnIndex = 0;
     botState.round++;
   }
-  setTimeout(runBotTurn, 1800);
+  runBotTurn();
 }
 
 function openBotVoting() {
@@ -630,4 +638,3 @@ function confirmBotAccusation() {
     victim: botState.victim
   });
 }
-
