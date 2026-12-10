@@ -364,4 +364,270 @@ function renderFinalResult(res) {
   `;
   showScreen('screen-result');
 }
+// ==========================================
+// MODO 1 JUGADOR VS BOTS
+// ==========================================
+let isBotMode = false;
+let botState = {};
+
+function startBotGame() {
+  isLocal = true;
+  isBotMode = true;
+
+  const victim = document.getElementById('victim-input').value.trim() || "Don Misterio";
+  const myName = document.getElementById('online-name').value.trim() || "Tú";
+  const names = [myName, "🤖 Bot Ana", "🤖 Bot Carlos", "🤖 Bot Elena"];
+
+  const activeData = getActiveLists();
+  const suspects = activeData.sospechosos.slice(0, 3);
+  const weapons = activeData.armas.slice(0, 3);
+  const places = activeData.lugares.slice(0, 3);
+
+  const sCopy = [...suspects], wCopy = [...weapons], pCopy = [...places];
+  const solution = {
+    suspect: sCopy.splice(Math.floor(Math.random() * sCopy.length), 1)[0],
+    weapon: wCopy.splice(Math.floor(Math.random() * wCopy.length), 1)[0],
+    place: pCopy.splice(Math.floor(Math.random() * pCopy.length), 1)[0]
+  };
+
+  const clues = [
+    ...sCopy.map(s => `NO fue ${s}`),
+    ...wCopy.map(w => `NO se usó: ${w}`),
+    ...pCopy.map(p => `NO ocurrió en: ${p}`)
+  ].sort(() => Math.random() - 0.5);
+
+  const killerIndex = Math.floor(Math.random() * names.length);
+  const playersData = names.map((name, idx) => {
+    const isHuman = idx === 0;
+    if (idx === killerIndex) {
+      return { id: idx, name, isHuman, role: 'ASESINO', solution };
+    } else {
+      const innocentsCount = names.length - 1;
+      const innocentPos = idx < killerIndex ? idx : idx - 1;
+      return {
+        id: idx,
+        name,
+        isHuman,
+        role: 'INOCENTE',
+        clues: clues.filter((_, cIdx) => cIdx % innocentsCount === innocentPos)
+      };
+    }
+  });
+
+  botState = {
+    victim,
+    players: playersData,
+    killerIndex,
+    solution,
+    turnIndex: 0,
+    round: 1,
+    maxRounds: 3,
+    lists: { suspects, weapons, places },
+    knownClues: []
+  };
+
+  document.getElementById('my-role-card').innerHTML = renderRoleHTML({
+    ...playersData[0],
+    victim
+  });
+
+  renderNotes(botState.lists);
+  document.getElementById('bot-arena').classList.remove('hidden');
+  document.getElementById('btn-next-turn').classList.add('hidden');
+  document.getElementById('btn-go-vote').classList.add('hidden');
+  document.getElementById('bot-log').innerHTML = "🕵️‍♂️ Lee tu rol arriba, tacha tus pistas en tu libreta y empieza a interrogar.";
+
+  showScreen('screen-game');
+  runBotTurn();
+}
+
+function runBotTurn() {
+  const banner = document.getElementById('turn-banner');
+  const controls = document.getElementById('bot-controls');
+  controls.innerHTML = '';
+
+  if (botState.round > botState.maxRounds) {
+    banner.innerHTML = `<strong style="color:#ff4757;">¡FIN DEL INTERROGATORIO!</strong><br>Es hora de hacer tu acusación final.`;
+    controls.innerHTML = `<button onclick="openBotVoting()" style="background:#ff4757;">🎯 Hacer mi Acusación Final</button>`;
+    return;
+  }
+
+  const current = botState.players[botState.turnIndex];
+  banner.innerHTML = `<div>Ronda <strong>${botState.round} de ${botState.maxRounds}</strong></div><div style="font-size:1.1rem; margin-top:4px;">🎙️ Turno de: <strong>${current.name}</strong></div>`;
+
+  if (current.isHuman) {
+    controls.innerHTML = `
+      <p style="font-size:0.9rem; margin-bottom:8px;">¿A qué bot quieres interrogar?</p>
+      <select id="bot-target" style="margin-bottom:8px;">
+        <option value="1">🤖 Bot Ana</option>
+        <option value="2">🤖 Bot Carlos</option>
+        <option value="3">🤖 Bot Elena</option>
+      </select>
+      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button onclick="askBot('suspect')" style="flex:1; font-size:0.85rem;">👤 Sospechoso</button>
+        <button onclick="askBot('weapon')" style="flex:1; font-size:0.85rem;">🔪 Arma</button>
+        <button onclick="askBot('place')" style="flex:1; font-size:0.85rem;">🏠 Lugar</button>
+      </div>
+    `;
+  } else {
+    controls.innerHTML = `<p style="color:#aaa; font-size:0.9rem;">${current.name} está pensando a quién preguntar...</p>`;
+    setTimeout(() => executeBotQuestion(current), 1500);
+  }
+}
+
+function askBot(category) {
+  const targetIdx = parseInt(document.getElementById('bot-target').value);
+  const targetBot = botState.players[targetIdx];
+  const human = botState.players[0];
+
+  const answer = getBotAnswer(targetBot, category);
+  document.getElementById('bot-log').innerHTML = `
+    <strong>${human.name}</strong> pregunta a <strong>${targetBot.name}</strong> sobre el <em>${translateCat(category)}</em>.<br>
+    💬 <strong>${targetBot.name}:</strong> "${answer}"
+  `;
+  nextBotTurn();
+}
+
+function executeBotQuestion(askerBot) {
+  const possibleTargets = botState.players.filter(p => p.id !== askerBot.id);
+  const target = possibleTargets[Math.floor(Math.random() * possibleTargets.length)];
+  const cats = ['suspect', 'weapon', 'place'];
+  const randomCat = cats[Math.floor(Math.random() * cats.length)];
+
+  if (target.isHuman) {
+    const controls = document.getElementById('bot-controls');
+    document.getElementById('bot-log').innerHTML = `
+      ❗ <strong>${askerBot.name}</strong> te pregunta a TI sobre el <strong>${translateCat(randomCat)}</strong>.<br>
+      Elige qué responder:
+    `;
+
+    let options = [];
+    if (target.role === 'INOCENTE') {
+      options = target.clues.length ? target.clues : ["No tengo ninguna pista sobre eso."];
+      options.push("Prefiero no decir nada por ahora.");
+    } else {
+      options = [
+        `NO fue ${botState.solution.suspect} (Mentira)`,
+        `NO se usó: ${botState.solution.weapon} (Mentira)`,
+        `NO ocurrió en: ${botState.solution.place} (Mentira)`,
+        "No sé nada de eso."
+      ];
+    }
+
+    controls.innerHTML = options.map(opt => `
+      <button onclick="humanReplies('${askerBot.name}', '${opt}')" style="margin-bottom:5px; font-size:0.85rem; background:#3742fa;">
+        Decir: "${opt}"
+      </button>
+    `).join('');
+  } else {
+    const answer = getBotAnswer(target, randomCat);
+    document.getElementById('bot-log').innerHTML = `
+      <strong>${askerBot.name}</strong> pregunta a <strong>${target.name}</strong> sobre el <em>${translateCat(randomCat)}</em>.<br>
+      💬 <strong>${target.name}:</strong> "${answer}"
+    `;
+    nextBotTurn();
+  }
+}
+
+function humanReplies(askerName, replyText) {
+  const cleanReply = replyText.replace(" (Mentira)", "");
+  botState.knownClues.push(cleanReply);
+  document.getElementById('bot-log').innerHTML = `
+    <strong>${askerName}</strong> te preguntó.<br>
+    💬 <strong>Tú respondiste:</strong> "${cleanReply}"
+  `;
+  nextBotTurn();
+}
+
+function getBotAnswer(bot, category) {
+  const prefixMap = { suspect: "NO fue", weapon: "NO se usó:", place: "NO ocurrió en:" };
+  const prefix = prefixMap[category];
+
+  if (bot.role === 'INOCENTE') {
+    const matching = bot.clues.filter(c => c.startsWith(prefix));
+    if (matching.length > 0) {
+      const clue = matching[0];
+      botState.knownClues.push(clue);
+      return `Puedo asegurar que ${clue}.`;
+    }
+    return "No tengo ninguna pista sobre esa categoría.";
+  } else {
+    let lie = "";
+    if (category === 'suspect') lie = `NO fue ${botState.solution.suspect}`;
+    if (category === 'weapon') lie = `NO se usó: ${botState.solution.weapon}`;
+    if (category === 'place') lie = `NO ocurrió en: ${botState.solution.place}`;
+    botState.knownClues.push(lie);
+    return `Estoy seguro de que ${lie}.`;
+  }
+}
+
+function translateCat(cat) {
+  if (cat === 'suspect') return 'Sospechoso';
+  if (cat === 'weapon') return 'Arma';
+  return 'Lugar';
+}
+
+function nextBotTurn() {
+  botState.turnIndex++;
+  if (botState.turnIndex >= botState.players.length) {
+    botState.turnIndex = 0;
+    botState.round++;
+  }
+  setTimeout(runBotTurn, 1800);
+}
+
+function openBotVoting() {
+  document.getElementById('acc-suspect').innerHTML = botState.lists.suspects.map(s => `<option value="${s}">${s}</option>`).join('');
+  document.getElementById('acc-weapon').innerHTML = botState.lists.weapons.map(w => `<option value="${w}">${w}</option>`).join('');
+  document.getElementById('acc-place').innerHTML = botState.lists.places.map(p => `<option value="${p}">${p}</option>`).join('');
+  document.getElementById('acc-title').innerText = '🎯 Tu Acusación Final';
+  document.getElementById('acc-subtitle').innerText = 'Elige las 3 claves reales del crimen:';
+  document.getElementById('accusation-form').classList.remove('hidden');
+
+  const confirmBtn = document.querySelector('#accusation-form button');
+  confirmBtn.setAttribute('onclick', 'confirmBotAccusation()');
+
+  showScreen('screen-accusation');
+}
+
+function confirmBotAccusation() {
+  const guess = {
+    suspect: document.getElementById('acc-suspect').value,
+    weapon: document.getElementById('acc-weapon').value,
+    place: document.getElementById('acc-place').value
+  };
+
+  const winners = [];
+  const human = botState.players[0];
+
+  if (
+    human.role === 'INOCENTE' &&
+    guess.suspect === botState.solution.suspect &&
+    guess.weapon === botState.solution.weapon &&
+    guess.place === botState.solution.place
+  ) {
+    winners.push(human.name);
+  }
+
+  botState.players.forEach(p => {
+    if (!p.isHuman && p.role === 'INOCENTE') {
+      if (Math.random() > 0.5) {
+        winners.push(p.name);
+      }
+    }
+  });
+
+  const confirmBtn = document.querySelector('#accusation-form button');
+  confirmBtn.setAttribute('onclick', 'confirmAccusation()');
+  document.getElementById('bot-arena').classList.add('hidden');
+  document.getElementById('btn-next-turn').classList.remove('hidden');
+
+  const killer = botState.players[botState.killerIndex];
+  renderFinalResult({
+    winners,
+    killerName: killer.name,
+    solution: botState.solution,
+    victim: botState.victim
+  });
+}
 
