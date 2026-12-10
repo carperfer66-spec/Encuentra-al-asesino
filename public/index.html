@@ -55,6 +55,9 @@
       <p style="font-size:0.85rem; color:#bbb;">Ideal para pasar el teléfono de mano en mano.</p>
       <input type="text" id="local-players" placeholder="Nombres separados por comas (3-12)">
       <button onclick="startLocalSetup()">Jugar en este Móvil</button>
+      <button onclick="startBotGame()" style="background-color: #2ed573; margin-top: 10px;">
+  🤖 Jugar Solo (vs Bots)
+      </button>
 
       <hr style="border-color:#333; margin: 18px 0;">
       <h3>🌐 Modo Varios Móviles</h3>
@@ -84,6 +87,13 @@
     <!-- TABLERO DE INTERROGATORIO -->
     <div id="screen-game" class="card hidden">
       <div id="turn-banner" style="background:#2f3542; padding:10px; border-radius:8px; margin-bottom:12px; text-align:center;"></div>
+    <div id="bot-arena" class="hidden" style="background: #1e272e; padding: 15px; border-radius: 10px; margin: 15px 0; border: 1px solid #444;">
+    <div id="bot-log" style="background: #121212; padding: 10px; border-radius: 8px; min-height: 60px; margin-bottom: 10px; font-size: 0.95rem; color: #f1f2f6;">
+    🤖 ¡La partida contra los bots ha comenzado!
+   </div>
+   <div id="bot-controls"></div>
+  </div>
+     
       <button id="btn-next-turn" class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>
       <button id="btn-go-vote" class="hidden" onclick="openVotingScreen()">Ir a Votación 🗳️</button>
       
