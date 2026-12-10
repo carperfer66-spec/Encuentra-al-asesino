@@ -146,37 +146,34 @@
       </div>
       <button onclick="location.reload()">Nueva Partida 🔄</button>
     </div>
-   
-
-       <!-- VENTANA FLOTANTE DE REGLAS -->
+   <!-- VENTANA FLOTANTE DE REGLAS -->
     <div id="rules-modal" class="hidden" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; padding: 20px; box-sizing: border-box; z-index: 999;">
       <div class="card" style="max-width: 400px; width: 100%; max-height: 85vh; overflow-y: auto; border: 1px solid #444;">
         <h2 style="margin-top: 0; color: #ff4757;">📖 Reglas Rápidas</h2>
         
         <p><strong>1. Roles Secretos:</strong></p>
         <ul style="font-size: 0.9rem; color: #ddd;">
-          <li><strong>🤫 Cómplice (1):</strong> Sabe quién es el verdadero asesino, el arma y el lugar. Debe mentir para encubrirlo.</li>
-          <li><strong>🕵️ Inocentes:</strong> Tienen pistas de descarte. <strong>Siempre deben decir la verdad y responder con sus pistas reales</strong> cuando les pregunten.</li>
+          <li><strong>🤫 Cómplice (1):</strong> Conoce las 3 claves reales del crimen (Asesino, Arma y Lugar). <strong>Puede mentir</strong> o hacerse el despistado para encubrirlo.</li>
+          <li><strong>🕵️ Inocentes:</strong> Reciben pistas de descarte. <strong>Nunca pueden mentir</strong> cuando les pregunten.</li>
         </ul>
 
-        <p><strong>2. Interrogatorio por Turnos:</strong></p>
+        <p><strong>2. Interrogatorio (Hipótesis Triples):</strong></p>
         <ul style="font-size: 0.9rem; color: #ddd;">
-          <li>En tu turno haz <strong>1 pregunta directa</strong> a otro jugador sobre un sospechoso, arma o lugar.</li>
-          <li>Usa el <strong>Bloc de Notas</strong> inferior para tachar lo que quede descartado.</li>
+          <li>En tu turno, elige a otro jugador y plantea una <strong>hipótesis completa</strong>: <em>Sospechoso + Arma + Lugar</em>.</li>
+          <li>Si el interrogado es <strong>Inocente</strong> y tiene alguna de esas 3 pistas, debe desmentir <strong>solo una</strong> (si tiene varias, elige cuál). Si no tiene ninguna, debe decirlo.</li>
+          <li>Usa tu <strong>Bloc de Notas</strong> para tachar pistas y apuntar quién las descartó. Si dos jugadores se contradicen, ¡uno es el Cómplice!</li>
         </ul>
 
         <p><strong>3. Acusación Secreta:</strong></p>
         <ul style="font-size: 0.9rem; color: #ddd;">
-          <li>Al terminar las rondas, cada jugador envía en secreto su hipótesis de <strong>Asesino + Arma + Lugar</strong>.</li>
+          <li>Al terminar las rondas, cada jugador envía en secreto su acusación final de <strong>Asesino + Arma + Lugar</strong>.</li>
           <li>Ganan los <strong>Inocentes</strong> que acierten las 3 claves. Si nadie lo logra, gana el <strong>Cómplice</strong>.</li>
         </ul>
 
         <button onclick="document.getElementById('rules-modal').classList.add('hidden')">Entendido, volver al juego ✅</button>
       </div>
     </div>
-
-
-  </div>
+     
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="app.js"></script>
