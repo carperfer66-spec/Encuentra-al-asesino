@@ -97,7 +97,13 @@
       <button id="btn-next-turn" class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>
       <button id="btn-go-vote" class="hidden" onclick="openVotingScreen()">Ir a Votación 🗳️</button>
       
-      <div id="my-role-card" style="margin-top:15px;"></div>
+            <div style="margin-top:15px;">
+        <button id="btn-toggle-role" onclick="toggleMyRole()" style="background:#2f3542; border:1px solid #57606f; width:100%;">
+          🕵️‍♂️ Ver mi Rol y Pistas Secretas
+        </button>
+        <div id="my-role-card" class="hidden" style="margin-top:10px;"></div>
+      </div>
+
       <div class="checklist" style="margin-top:15px; border-top:1px solid #333; padding-top:10px;">
         <button id="btn-toggle-notes" class="hidden" onclick="toggleLocalNotes()" style="background:#3742fa; margin-bottom:10px; width:100%;">
           👁️ Ver Libreta Secreta del Jugador
