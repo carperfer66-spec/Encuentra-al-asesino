@@ -650,29 +650,29 @@ function runBotTurn() {
   banner.innerHTML = `<div>Ronda <strong>${botState.round} de ${botState.maxRounds}</strong></div><div style="font-size:1.1rem; margin-top:4px;">🎙️ Turno de: <strong>${current.name}</strong></div>`;
 
   if (current.isHuman) {
-    const itemOptions = [
-      `<optgroup label="👤 Sospechosos">${botState.lists.suspects.map(s => `<option value="NO fue ${s}|${s}">${s}</option>`).join('')}</optgroup>`,
-      `<optgroup label="🔪 Armas">${botState.lists.weapons.map(w => `<option value="NO se usó: ${w}|${w}">${w}</option>`).join('')}</optgroup>`,
-      `<optgroup label="🏠 Lugares">${botState.lists.places.map(p => `<option value="NO ocurrió en: ${p}|${p}">${p}</option>`).join('')}</optgroup>`
-    ].join('');
+    const sOpts = botState.lists.suspects.map(s => `<option value="${s}">${s}</option>`).join('');
+    const wOpts = botState.lists.weapons.map(w => `<option value="${w}">${w}</option>`).join('');
+    const pOpts = botState.lists.places.map(p => `<option value="${p}">${p}</option>`).join('');
 
     controls.innerHTML = `
-      <p style="font-size:0.9rem; margin-bottom:6px;">1. Elige a qué bot interrogar:</p>
+      <p style="font-size:0.9rem; margin-bottom:6px;">1. ¿A qué bot le lanzas tu teoría?</p>
       <select id="bot-target" style="margin-bottom:8px;">
         <option value="1">🤖 Bot Ana</option>
         <option value="2">🤖 Bot Carlos</option>
         <option value="3">🤖 Bot Elena</option>
       </select>
-      <p style="font-size:0.9rem; margin-bottom:6px;">2. Pregunta por una pista concreta:</p>
-      <select id="bot-item-query" style="margin-bottom:10px;">
-        ${itemOptions}
-      </select>
-      <button onclick="askBotSpecific()" style="width:100%; background:#2ed573; color:#121212; font-weight:bold;">
-        🔍 Interrogar sobre esta pista
+      <p style="font-size:0.9rem; margin-bottom:6px;">2. Plantea tu hipótesis triple:</p>
+      <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;">
+        <select id="q-suspect">${sOpts}</select>
+        <select id="q-weapon">${wOpts}</select>
+        <select id="q-place">${pOpts}</select>
+      </div>
+      <button onclick="askBotTriple()" style="width:100%; background:#2ed573; color:#121212; font-weight:bold;">
+        🔍 Contrastar Hipótesis
       </button>
     `;
   } else {
-    executeBotQuestion(current);
+    executeBotTripleQuestion(current);
   }
 }
 
@@ -685,50 +685,58 @@ function showBotContinueButton() {
   `;
 }
 
-function askBotSpecific() {
+function askBotTriple() {
   const targetIdx = parseInt(document.getElementById('bot-target').value);
   const targetBot = botState.players[targetIdx];
   const human = botState.players[0];
 
-  const rawVal = document.getElementById('bot-item-query').value;
-  const [cluePhrase, itemName] = rawVal.split('|');
+  const suspect = document.getElementById('q-suspect').value;
+  const weapon = document.getElementById('q-weapon').value;
+  const place = document.getElementById('q-place').value;
 
-  const answer = getBotSpecificAnswer(targetBot, cluePhrase, itemName);
+  const answer = getBotTripleAnswer(targetBot, suspect, weapon, place);
   document.getElementById('bot-log').innerHTML = `
-    <strong>${human.name}</strong> pregunta a <strong>${targetBot.name}</strong>: <em>"¿Puedes descartar <strong>${itemName}</strong>?"</em><br>
+    <strong>${human.name}</strong> pregunta a <strong>${targetBot.name}</strong>:<br>
+    <em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em><br>
     💬 <strong>${targetBot.name}:</strong> "${answer}"
   `;
   showBotContinueButton();
 }
-function executeBotQuestion(askerBot) {
+function executeBotTripleQuestion(askerBot) {
   const possibleTargets = botState.players.filter(p => p.id !== askerBot.id);
   const target = possibleTargets[Math.floor(Math.random() * possibleTargets.length)];
 
-  const allPossibleItems = [
-    ...botState.lists.suspects.map(s => ({ phrase: `NO fue ${s}`, name: s })),
-    ...botState.lists.weapons.map(w => ({ phrase: `NO se usó: ${w}`, name: w })),
-    ...botState.lists.places.map(p => ({ phrase: `NO ocurrió en: ${p}`, name: p }))
-  ];
-  const chosenItem = allPossibleItems[Math.floor(Math.random() * allPossibleItems.length)];
+  const suspect = botState.lists.suspects[Math.floor(Math.random() * botState.lists.suspects.length)];
+  const weapon = botState.lists.weapons[Math.floor(Math.random() * botState.lists.weapons.length)];
+  const place = botState.lists.places[Math.floor(Math.random() * botState.lists.places.length)];
 
   if (target.isHuman) {
     const controls = document.getElementById('bot-controls');
     document.getElementById('bot-log').innerHTML = `
       ❗ <strong>${askerBot.name}</strong> te pregunta a TI:<br>
-      <em>"¿Tienes alguna coartada para descartar <strong>${chosenItem.name}</strong>?"</em>
+      <em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em>
     `;
+
+    const askedPhrases = [
+      `NO fue ${suspect}`,
+      `NO se usó: ${weapon}`,
+      `NO ocurrió en: ${place}`
+    ];
 
     let options = [];
     if (target.role === 'INOCENTE') {
-      if (target.clues.includes(chosenItem.phrase)) {
-        options = [`Sí, confirmo que ${chosenItem.phrase}.`];
+      const matchingClues = target.clues.filter(c => askedPhrases.includes(c));
+      if (matchingClues.length > 0) {
+        options = matchingClues.map(c => `Desmiento una cosa: ${c}.`);
       } else {
-        options = [`No tengo ninguna pista sobre ${chosenItem.name}.`];
+        options = ["No puedo desmentir nada de tu teoría."];
       }
     } else {
       options = [
-        `Sí, confirmo que ${chosenItem.phrase}. (Mentira / Farol)`,
-        `No tengo ninguna pista sobre ${chosenItem.name}.`
+        `Desmiento una cosa: NO fue ${suspect}. (Mentira / Farol)`,
+        `Desmiento una cosa: NO se usó: ${weapon}. (Mentira / Farol)`,
+        `Desmiento una cosa: NO ocurrió en: ${place}. (Mentira / Farol)`,
+        "No puedo desmentir nada de tu teoría."
       ];
     }
 
@@ -738,12 +746,53 @@ function executeBotQuestion(askerBot) {
       </button>
     `).join('');
   } else {
-    const answer = getBotSpecificAnswer(target, chosenItem.phrase, chosenItem.name);
+    const answer = getBotTripleAnswer(target, suspect, weapon, place);
     document.getElementById('bot-log').innerHTML = `
-      <strong>${askerBot.name}</strong> pregunta a <strong>${target.name}</strong> sobre <strong>${chosenItem.name}</strong>.<br>
+      <strong>${askerBot.name}</strong> pregunta a <strong>${target.name}</strong>:<br>
+      <em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em><br>
       💬 <strong>${target.name}:</strong> "${answer}"
     `;
     showBotContinueButton();
+  }
+}
+
+function getBotTripleAnswer(bot, suspect, weapon, place) {
+  const askedPhrases = [
+    `NO fue ${suspect}`,
+    `NO se usó: ${weapon}`,
+    `NO ocurrió en: ${place}`
+  ];
+
+  if (bot.role === 'INOCENTE') {
+    const matching = bot.clues.filter(c => askedPhrases.includes(c));
+    if (matching.length > 0) {
+      // Si tiene varias pistas de las 3 nombradas, solo revela UNA al azar
+      const chosen = matching[Math.floor(Math.random() * matching.length)];
+      botState.knownClues.push(chosen);
+      return `Solo te puedo desmentir una cosa: ${chosen}.`;
+    }
+    return "No puedo desmentir ninguna de esas tres cosas.";
+  } else {
+    // El Bot Asesino: mira si le has acertado alguna de las 3 claves reales
+    const realHits = [];
+    if (suspect === botState.solution.suspect) realHits.push(`NO fue ${suspect}`);
+    if (weapon === botState.solution.weapon) realHits.push(`NO se usó: ${weapon}`);
+    if (place === botState.solution.place) realHits.push(`NO ocurrió en: ${place}`);
+
+    if (realHits.length > 0) {
+      // Miente desmintiendo una de las claves reales que acertaste
+      const lie = realHits[Math.floor(Math.random() * realHits.length)];
+      botState.knownClues.push(lie);
+      return `Solo te puedo desmentir una cosa: ${lie}.`;
+    } else {
+      // Si ninguna de las 3 es la real, a veces dice que no sabe y a veces suelta un farol
+      if (Math.random() > 0.35) {
+        return "No puedo desmentir ninguna de esas tres cosas.";
+      } else {
+        const randomLie = askedPhrases[Math.floor(Math.random() * askedPhrases.length)];
+        return `Solo te puedo desmentir una cosa: ${randomLie}.`;
+      }
+    }
   }
 }
 
@@ -755,32 +804,6 @@ function humanReplies(askerName, replyText) {
     💬 <strong>Tú respondiste:</strong> "${cleanReply}"
   `;
   showBotContinueButton();
-}
-
-function getBotSpecificAnswer(bot, cluePhrase, itemName) {
-  if (bot.role === 'INOCENTE') {
-    if (bot.clues.includes(cluePhrase)) {
-      botState.knownClues.push(cluePhrase);
-      return `Sí, puedo asegurar que ${cluePhrase}.`;
-    }
-    return `No tengo información sobre ${itemName}.`;
-  } else {
-    const isRealCrimeElement =
-      itemName === botState.solution.suspect ||
-      itemName === botState.solution.weapon ||
-      itemName === botState.solution.place;
-
-    if (isRealCrimeElement) {
-      botState.knownClues.push(cluePhrase);
-      return `Sí, estoy completamente seguro de que ${cluePhrase}.`;
-    } else {
-      if (Math.random() > 0.4) {
-        return `No tengo información sobre ${itemName}.`;
-      } else {
-        return `Juraría haber visto que ${cluePhrase}.`;
-      }
-    }
-  }
 }
 
 function advanceBotTurn() {
