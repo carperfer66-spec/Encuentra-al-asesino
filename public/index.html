@@ -42,6 +42,14 @@
     <div id="screen-home" class="card">
       <label>Nombre de la Víctima:</label>
       <input type="text" id="victim-input" placeholder="Ej: Carlos, El Jefe, Don Ramón...">
+<label style="display:block; margin-top:10px; font-size:0.9rem; color:#ccc;">🎚️ Nivel de Dificultad (Nº de sospechosos):</label>
+<select id="difficulty-select" style="margin-top:5px;">
+  <option value="auto">⚙️ Automático (según jugadores)</option>
+  <option value="3">🟢 Fácil (3 sospechosos / armas / lugares)</option>
+  <option value="4">🟡 Normal (4 sospechosos / armas / lugares)</option>
+  <option value="6">🔴 Difícil (6 sospechosos / armas / lugares)</option>
+</select>
+      
       <details style="margin-top: 12px; background: #262626; padding: 10px; border-radius: 8px;">
         <summary style="cursor: pointer; font-weight: bold; color: #ffa502;">⚙️ Personalizar listas (Opcional)</summary>
         <p style="font-size: 0.8rem; color: #bbb; margin: 8px 0 4px 0;">Escribe 6 elementos separados por comas. Si lo dejas vacío, se usarán los clásicos.</p>
