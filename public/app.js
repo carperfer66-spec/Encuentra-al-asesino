@@ -614,7 +614,7 @@ function startBotGame() {
     solution,
     turnIndex: 0,
     round: 1,
-    maxRounds: 4,
+    maxRounds: 3,
     lists: { suspects, weapons, places },
     knownClues: []
   };
