@@ -57,7 +57,9 @@ function startLocalSetup() {
     return alert("Introduce entre 3 y 12 nombres separados por comas.");
   }
 
-  const listSize = names.length <= 4 ? 3 : (names.length <= 8 ? 4 : 6);
+  const diffVal = document.getElementById('difficulty-select').value;
+  const listSize = diffVal === 'auto' ? (names.length <= 4 ? 3 : (names.length <= 8 ? 4 : 6)) : parseInt(diffVal);
+
   const activeData = getActiveLists();
   const suspects = activeData.sospechosos.slice(0, listSize);
   const weapons = activeData.armas.slice(0, listSize);
@@ -145,9 +147,11 @@ function createOnlineRoom() {
   isLocal = false;
   const playerName = document.getElementById('online-name').value.trim();
   const victimName = document.getElementById('victim-input').value.trim();
+  const difficulty = document.getElementById('difficulty-select').value;
   if (!playerName) return alert("Escribe tu nombre");
-  socket.emit('createRoom', { playerName, playerId: myPlayerId, victimName, customLists: getActiveLists() });
+  socket.emit('createRoom', { playerName, playerId: myPlayerId, victimName, customLists: getActiveLists(), difficulty });
 }
+
 
 function joinOnlineRoom() {
   isLocal = false;
@@ -570,11 +574,12 @@ function startBotGame() {
   const victim = document.getElementById('victim-input').value.trim() || "Don Misterio";
   const myName = document.getElementById('online-name').value.trim() || "Tú";
   const names = [myName, "🤖 Bot Ana", "🤖 Bot Carlos", "🤖 Bot Elena"];
-
   const activeData = getActiveLists();
-  const suspects = activeData.sospechosos.slice(0, 3);
-  const weapons = activeData.armas.slice(0, 3);
-  const places = activeData.lugares.slice(0, 3);
+  const diffVal = document.getElementById('difficulty-select').value;
+  const listSize = diffVal === 'auto' ? 3 : parseInt(diffVal);
+  const suspects = activeData.sospechosos.slice(0, listSize);
+  const weapons = activeData.armas.slice(0, listSize);
+  const places = activeData.lugares.slice(0, listSize);
 
   const sCopy = [...suspects], wCopy = [...weapons], pCopy = [...places];
   const solution = {
