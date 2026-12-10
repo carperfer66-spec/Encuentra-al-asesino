@@ -156,8 +156,7 @@ io.on('connection', (socket) => {
       socket.join(code);
     }
   });
-
-  socket.on('createRoom', ({ playerName, playerId, victimName, customLists }) => {
+  socket.on('createRoom', ({ playerName, playerId, victimName, customLists, difficulty }) => {
     const roomCode = generateRoomCode();
     rooms[roomCode] = {
       code: roomCode,
@@ -171,9 +170,11 @@ io.on('connection', (socket) => {
       solution: null,
       killerPlayerId: null,
       lists: null,
-      customLists: customLists || null
+      customLists: customLists || null,
       difficulty: difficulty || 'auto'
     };
+
+  
     socket.join(roomCode);
     socket.emit('roomCreated', rooms[roomCode]);
   });
