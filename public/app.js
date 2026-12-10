@@ -22,6 +22,63 @@ const LOCAL_DATA = {
 };
 
 let localState = {};
+// ==========================================
+// EFECTOS DE SONIDO (MISTERIO)
+// ==========================================
+let coartadaSoundOn = true;
+let coartadaAudioCtx = null;
+
+function toggleCoartadaSound() {
+  coartadaSoundOn = !coartadaSoundOn;
+  const btn = document.getElementById('btn-sound-coartada');
+  if (btn) {
+    btn.innerText = coartadaSoundOn ? '🔊 Sonido' : '🔇 Silencio';
+    btn.style.background = coartadaSoundOn ? '#3742fa' : '#57606f';
+  }
+  if (coartadaSoundOn) playCoartadaTone(520, 0.08, 'sine');
+}
+
+function playCoartadaTone(freq, duration, type = 'sine', delay = 0) {
+  if (!coartadaSoundOn) return;
+  try {
+    if (!coartadaAudioCtx) coartadaAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (coartadaAudioCtx.state === 'suspended') coartadaAudioCtx.resume();
+
+    const osc = coartadaAudioCtx.createOscillator();
+    const gain = coartadaAudioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, coartadaAudioCtx.currentTime + delay);
+
+    gain.gain.setValueAtTime(0.14, coartadaAudioCtx.currentTime + delay);
+    gain.gain.exponentialRampToValueAtTime(0.001, coartadaAudioCtx.currentTime + delay + duration);
+
+    osc.connect(gain);
+    gain.connect(coartadaAudioCtx.destination);
+    osc.start(coartadaAudioCtx.currentTime + delay);
+    osc.stop(coartadaAudioCtx.currentTime + delay + duration);
+  } catch (e) {}
+}
+
+function soundPencilTick() {
+  playCoartadaTone(800, 0.04, 'triangle', 0);
+}
+
+function soundTurnMystery() {
+  playCoartadaTone(330, 0.12, 'sine', 0);      // Mi
+  playCoartadaTone(392, 0.16, 'sine', 0.10);   // Sol
+}
+
+function soundVictoryInnocents() {
+  playCoartadaTone(523.25, 0.12, 'triangle', 0);    // Do
+  playCoartadaTone(659.25, 0.12, 'triangle', 0.12); // Mi
+  playCoartadaTone(783.99, 0.28, 'triangle', 0.24); // Sol
+}
+
+function soundVictoryKiller() {
+  playCoartadaTone(220, 0.20, 'sawtooth', 0);       // La grave
+  playCoartadaTone(155.56, 0.35, 'sawtooth', 0.18); // Mi bemol grave (tritono de suspense)
+}
+
 
 function getActiveLists() {
   const parseInput = (id, fallback) => {
@@ -397,7 +454,8 @@ function renderNotes(lists, localPlayerId = null) {
       return `
         <div class="note-row" style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; background: #1e272e; padding: 6px 8px; border-radius: 6px;">
           <label style="display: flex; align-items: center; margin: 0; flex: 1; font-size: 0.9rem; cursor: pointer; text-decoration: ${state.checked ? 'line-through' : 'none'}; opacity: ${state.checked ? '0.5' : '1'};">
-            <input type="checkbox" ${state.checked ? 'checked' : ''} style="width: auto; margin-right: 8px;" onchange="this.parentElement.style.textDecoration = this.checked ? 'line-through' : 'none'; this.parentElement.style.opacity = this.checked ? '0.5' : '1';">
+           <input type="checkbox" ${state.checked ? 'checked' : ''} style="width: auto; margin-right: 8px;" onchange="soundPencilTick(); this.parentElement.style.textDecoration = this.checked ? 'line-through' : 'none'; this.parentElement.style.opacity = this.checked ? '0.5' : '1';">
+ 
             <span>${item}</span>
           </label>
           <select style="width: auto; max-width: 145px; padding: 4px; font-size: 0.8rem; margin: 0; background: #121212; color: #f1f2f6; border: 1px solid #444; border-radius: 4px;">
@@ -438,6 +496,8 @@ function advanceTurn() {
 function updateTurnUI(players, turnIndex, round, maxRounds) {
   const banner = document.getElementById('turn-banner');
   if (round > maxRounds) {
+    soundTurnMystery();
+
     banner.innerHTML = `<strong style="color:#ff4757;">¡FIN DEL INTERROGATORIO!</strong><br>Cada jugador debe enviar ahora su acusación secreta.`;
     document.getElementById('btn-next-turn').classList.add('hidden');
     document.getElementById('btn-go-vote').classList.remove('hidden');
@@ -543,10 +603,12 @@ function renderFinalResult(res) {
   const winnersBox = document.getElementById('result-winners-box');
 
   if (res.winners && res.winners.length > 0) {
+    soundVictoryInnocents(); // <--- AQUÍ VA EL PRIMER SONIDO
     title.innerText = '🎉 ¡CASO RESUELTO!';
     title.style.color = '#2ed573';
     winnersBox.innerHTML = `<p><strong>Ganadores (acertaron las 3 claves):</strong></p><p style="color:#2ed573; font-size:1.2rem; font-weight:bold;">🏆 ${res.winners.join(', ')}</p>`;
   } else {
+    soundVictoryKiller();    // <--- AQUÍ VA EL SEGUNDO SONIDO
     title.innerText = '🕵️‍♂️ ¡GANA EL CÓMPLICE!';
     title.style.color = '#ff4757';
     winnersBox.innerHTML = `<p>Nadie logró acertar las 3 claves del crimen. <strong>${res.killerName}</strong> logró encubrir al culpable.</p>`;
@@ -561,6 +623,7 @@ function renderFinalResult(res) {
   `;
   showScreen('screen-result');
 }
+
 // ==========================================
 // MODO 1 JUGADOR VS BOTS (INTERROGATORIO CONCRETO)
 // ==========================================
@@ -638,6 +701,8 @@ function startBotGame() {
   document.getElementById('bot-log').innerHTML = "🕵️‍♂️ Revisa tu rol secreto, consulta tu libreta y pregunta por pistas concretas.";
 
   showScreen('screen-game');
+  soundTurnMystery();
+
   runBotTurn();
 }
 function runBotTurn() {
