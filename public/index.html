@@ -98,11 +98,17 @@
       <button id="btn-go-vote" class="hidden" onclick="openVotingScreen()">Ir a Votación 🗳️</button>
       
       <div id="my-role-card" style="margin-top:15px;"></div>
-
       <div class="checklist" style="margin-top:15px; border-top:1px solid #333; padding-top:10px;">
-        <h4>📝 Tu Bloc de Notas (Solo tú lo ves)</h4>
-        <div id="notes-container"></div>
+        <button id="btn-toggle-notes" class="hidden" onclick="toggleLocalNotes()" style="background:#3742fa; margin-bottom:10px; width:100%;">
+          👁️ Ver Libreta Secreta del Jugador
+        </button>
+        <div id="notes-wrapper">
+          <h4 id="notes-title">📝 Tu Bloc de Notas (Solo tú lo ves)</h4>
+          <div id="notes-container"></div>
+        </div>
       </div>
+
+      
     </div>
     <!-- PANTALLA DE ACUSACIÓN INDIVIDUAL -->
     <div id="screen-accusation" class="card hidden">
