@@ -143,6 +143,28 @@ io.on('connection', (socket) => {
       }
     }
   });
+  socket.on('reconnectGame', ({ roomCode, playerId }) => {
+    const code = roomCode?.toUpperCase().trim();
+    const room = rooms[code];
+    if (!room) return socket.emit('reconnectFailed');
+
+    const player = room.players.find(p => p.playerId === playerId);
+    if (!player) return socket.emit('reconnectFailed');
+
+    player.socketId = socket.id;
+    socket.join(code);
+
+    if (!room.started) {
+      socket.emit('updateRoom', room);
+    } else {
+      socket.emit('gameReconnected', {
+        room,
+        assignment: room.assignments ? room.assignments[playerId] : null,
+        hasVoted: Boolean(room.accusations && room.accusations[playerId]),
+        accCount: Object.keys(room.accusations || {}).length
+      });
+    }
+  });
 
   socket.on('createRoom', ({ playerName, playerId, victimName, customLists, difficulty, onlineType }) => {
     const roomCode = generateRoomCode();
@@ -265,6 +287,8 @@ io.on('connection', (socket) => {
         };
       }
     });
+    room.assignments = assignments;
+    room.maxRounds = maxRounds;
 
     io.to(code).emit('gameStarted', {
       victim: room.victim,
