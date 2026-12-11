@@ -9,48 +9,55 @@
   <link rel="icon" href="/icon-192.png" type="image/png">
   
   <style>
-    body { font-family: system-ui, sans-serif; background: #121212; color: #f5f5f5; margin: 0; padding: 20px; display: flex; justify-content: center; }
-    .container { max-width: 420px; width: 100%; }
-    h1 { text-align: center; color: #ff4757; margin-bottom: 5px; }
-    .subtitle { text-align: center; color: #aaa; font-size: 0.9rem; margin-bottom: 20px; }
-    .card { background: #1e1e1e; padding: 18px; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.4); }
+    body { font-family: system-ui, -apple-system, sans-serif; background: radial-gradient(circle at top, #1c1e26 0%, #0e0f12 100%); color: #f5f5f5; margin: 0; padding: 16px; display: flex; justify-content: center; min-height: 100vh; }
+    .container { max-width: 430px; width: 100%; }
+    h1 { font-family: 'Courier New', Courier, monospace; text-align: center; color: #ff4757; margin-bottom: 4px; letter-spacing: 1px; text-shadow: 0 2px 10px rgba(255,71,87,0.3); }
+    .subtitle { text-align: center; color: #a4b0be; font-size: 0.9rem; margin-bottom: 16px; }
+    .card { background: #191b22; padding: 18px; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 8px 20px rgba(0,0,0,0.5); border: 1px solid #2f3542; }
+    .dossier-card { border-left: 4px solid #ff4757; background: #16181f; }
     input, select, button { width: 100%; padding: 12px; margin-top: 10px; border-radius: 8px; border: none; font-size: 1rem; box-sizing: border-box; }
-    input, select { background: #2c2c2c; color: white; }
-    button { background: #ff4757; color: white; font-weight: bold; cursor: pointer; }
+    input, select { background: #262934; color: white; border: 1px solid #383c4a; }
+    button { background: #ff4757; color: white; font-weight: bold; cursor: pointer; transition: transform 0.1s, opacity 0.2s; }
+    button:active { transform: scale(0.98); }
     button.secondary { background: #3742fa; }
     button.success { background: #2ed573; color: #121212; }
-    button.dark { background: #2f3542; }
+    button.dark { background: #2f3542; border: 1px solid #454c5c; }
     .hidden { display: none !important; }
-    .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; font-weight: bold; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 4px; font-family: 'Courier New', monospace; font-size: 0.85rem; font-weight: bold; letter-spacing: 1px; }
     .killer { background: #ff4757; color: white; }
     .innocent { background: #2ed573; color: #121212; }
     ul { padding-left: 20px; }
     li { margin-bottom: 6px; }
-    .checklist label { display: block; margin: 4px 0; font-size: 0.9rem; color: #ccc; }
-    .vote-btn { background: #2f3542; text-align: left; display: flex; justify-content: space-between; }
-    .vote-btn:hover { background: #ff4757; }
+
+    #toast-box { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #2f3542; color: #fff; padding: 12px 18px; border-radius: 8px; border-left: 4px solid #ff4757; box-shadow: 0 6px 16px rgba(0,0,0,0.6); z-index: 2000; font-size: 0.92rem; max-width: 90%; text-align: center; transition: opacity 0.3s; }
+
+    .arena-box { background: #13151b; padding: 14px; border-radius: 10px; margin: 12px 0; border: 1px solid #383c4a; }
+    .arena-log { background: #0d0e12; padding: 10px; border-radius: 8px; min-height: 55px; margin-bottom: 10px; font-size: 0.92rem; color: #f1f2f6; border-left: 3px solid #ffa502; }
+    .secret-clue-alert { background: rgba(46, 213, 115, 0.15); border: 1px solid #2ed573; color: #7bed9f; padding: 10px; border-radius: 8px; margin-bottom: 10px; font-size: 0.92rem; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>🔍 Coartada Express</h1>
-    <p class="subtitle">¿Quién asesinó a la víctima?</p>
-        <button class="dark" style="margin-top: 0; margin-bottom: 15px; padding: 8px; font-size: 0.9rem;" onclick="document.getElementById('rules-modal').classList.remove('hidden')">📖 Ver Reglas Rápidas</button>
+  <div id="toast-box" class="hidden"></div>
 
+  <div class="container">
+    <h1>🔍 COARTADA EXPRESS</h1>
+    <p class="subtitle">Expediente confidencial del crimen</p>
+    <button class="dark" style="margin-top: 0; margin-bottom: 15px; padding: 8px; font-size: 0.9rem;" onclick="document.getElementById('rules-modal').classList.remove('hidden')">📖 Ver Reglas Rápidas</button>
 
     <!-- PANTALLA INICIO -->
-    <div id="screen-home" class="card">
+    <div id="screen-home" class="card dossier-card">
       <label>Nombre de la Víctima:</label>
       <input type="text" id="victim-input" placeholder="Ej: Carlos, El Jefe, Don Ramón...">
-<label style="display:block; margin-top:10px; font-size:0.9rem; color:#ccc;">🎚️ Nivel de Dificultad (Nº de sospechosos):</label>
-<select id="difficulty-select" style="margin-top:5px;">
-  <option value="auto">⚙️ Automático (según jugadores)</option>
-  <option value="3">🟢 Fácil (3 sospechosos / armas / lugares)</option>
-  <option value="4">🟡 Normal (4 sospechosos / armas / lugares)</option>
-  <option value="6">🔴 Difícil (6 sospechosos / armas / lugares)</option>
-</select>
       
-      <details style="margin-top: 12px; background: #262626; padding: 10px; border-radius: 8px;">
+      <label style="display:block; margin-top:10px; font-size:0.9rem; color:#ccc;">🎚️ Nivel de Dificultad (Nº de sospechosos):</label>
+      <select id="difficulty-select" style="margin-top:5px;">
+        <option value="auto">⚙️ Automático (según jugadores)</option>
+        <option value="3">🟢 Fácil (3 sospechosos / armas / lugares)</option>
+        <option value="4">🟡 Normal (4 sospechosos / armas / lugares)</option>
+        <option value="6">🔴 Difícil (6 sospechosos / armas / lugares)</option>
+      </select>
+      
+      <details style="margin-top: 12px; background: #222530; padding: 10px; border-radius: 8px;">
         <summary style="cursor: pointer; font-weight: bold; color: #ffa502;">⚙️ Personalizar listas (Opcional)</summary>
         <p style="font-size: 0.8rem; color: #bbb; margin: 8px 0 4px 0;">Escribe 6 elementos separados por comas. Si lo dejas vacío, se usarán los clásicos.</p>
         <input type="text" id="custom-suspects" placeholder="Sospechosos (Ej: El Jefe, La Becaria...)">
@@ -58,35 +65,48 @@
         <input type="text" id="custom-places" placeholder="Lugares (Ej: Sala de juntas, Baño...)">
       </details>
       
-      <hr style="border-color:#333; margin: 18px 0;">
+      <hr style="border-color:#2f3542; margin: 18px 0;">
       <h3>📱 Modo 1 Solo Móvil</h3>
-      <p style="font-size:0.85rem; color:#bbb;">Ideal para pasar el teléfono de mano en mano.</p>
+      <p style="font-size:0.85rem; color:#a4b0be;">Ideal para pasar el teléfono de mano en mano.</p>
       <input type="text" id="local-players" placeholder="Nombres separados por comas (3-12)">
       <button onclick="startLocalSetup()">Jugar en este Móvil</button>
-      <button onclick="startBotGame()" style="background-color: #2ed573; margin-top: 10px;">
-  🤖 Jugar Solo (vs Bots)
+      <button class="success" onclick="startBotGame()" style="margin-top: 10px;">
+        🤖 Jugar Solo (vs Bots)
       </button>
 
-      <hr style="border-color:#333; margin: 18px 0;">
+      <hr style="border-color:#2f3542; margin: 18px 0;">
       <h3>🌐 Modo Varios Móviles</h3>
       <input type="text" id="online-name" placeholder="Tu nombre">
+      
+      <label style="display:block; margin-top:10px; font-size:0.85rem; color:#a4b0be;">Modo de interrogatorio al crear sala:</label>
+      <select id="online-type-select" style="margin-top:4px;">
+        <option value="voice">🗣️ A viva voz (Clásico en la misma mesa)</option>
+        <option value="digital">🕵️‍♂️ Interrogatorio Digital (Pistas por móvil)</option>
+      </select>
+
       <button class="secondary" onclick="createOnlineRoom()">Crear Sala Online</button>
-      <input type="text" id="room-code-input" placeholder="Código de sala (4 letras)">
+      <input type="text" id="room-code-input" placeholder="Código de sala (4 letras)" style="text-transform: uppercase;">
       <button class="dark" onclick="joinOnlineRoom()">Unirse a Sala</button>
     </div>
 
     <!-- SALA DE ESPERA ONLINE -->
-    <div id="screen-lobby" class="card hidden">
-      <h2>Sala: <span id="lobby-code" style="color:#ff4757;"></span></h2>
-      <p>Víctima: <strong id="lobby-victim"></strong></p>
+    <div id="screen-lobby" class="card dossier-card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="margin:0;">Sala: <span id="lobby-code" style="color:#ff4757; font-family:'Courier New', monospace;"></span></h2>
+        <span id="lobby-mode-badge" class="badge" style="background:#3742fa;"></span>
+      </div>
+      <p style="margin-top:8px;">Víctima: <strong id="lobby-victim"></strong></p>
+      <button class="success" style="margin-top:4px; margin-bottom:12px; padding:10px; font-size:0.9rem;" onclick="shareRoomInvite()">
+        📲 Copiar Enlace de Invitación (WhatsApp)
+      </button>
+      <p style="font-size:0.85rem; color:#a4b0be; margin-bottom:4px;">Investigadores conectados:</p>
       <ul id="lobby-players"></ul>
       <button id="btn-start-online" class="hidden" onclick="startOnlineGame()">Empezar Partida (Mín. 3)</button>
     </div>
-
     <!-- REPARTO EN 1 MÓVIL -->
-    <div id="screen-local-pass" class="card hidden" style="text-align:center;">
+    <div id="screen-local-pass" class="card dossier-card hidden" style="text-align:center;">
       <h2 id="pass-title">Pasa el móvil a...</h2>
-      <p id="pass-instruction">Asegúrate de que nadie más mire la pantalla.</p>
+      <p id="pass-instruction" style="color:#a4b0be;">Asegúrate de que nadie más mire la pantalla.</p>
       <button id="btn-reveal" onclick="revealLocalRole()">Ver mi Rol Secreto</button>
       <div id="local-secret-box" class="hidden" style="text-align:left; margin-top:15px;"></div>
       <button id="btn-next-pass" class="secondary hidden" onclick="nextLocalPass()">Ocultar y Siguiente</button>
@@ -94,44 +114,47 @@
 
     <!-- TABLERO DE INTERROGATORIO -->
     <div id="screen-game" class="card hidden">
-           <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
-        <button id="btn-sound-coartada" onclick="toggleCoartadaSound()" style="width:auto; padding:4px 10px; font-size:0.85rem; background:#3742fa; margin:0;">
-          🔊 Sonido
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <span id="game-mode-tag" style="font-size:0.8rem; color:#a4b0be;"></span>
+        <button id="btn-sound-coartada" onclick="toggleCoartadaSound()" style="width:auto; padding:5px 10px; font-size:0.85rem; background:#2f3542; margin:0;">
+          🔊 Sonido ON
         </button>
       </div>
-      <div id="turn-banner" style="background:#2f3542; padding:10px; border-radius:8px; margin-bottom:12px; text-align:center;"></div>
+      <div id="turn-banner" style="background:#262934; padding:12px; border-radius:8px; margin-bottom:12px; text-align:center; border: 1px solid #383c4a;"></div>
 
-    <div id="bot-arena" class="hidden" style="background: #1e272e; padding: 15px; border-radius: 10px; margin: 15px 0; border: 1px solid #444;">
-    <div id="bot-log" style="background: #121212; padding: 10px; border-radius: 8px; min-height: 60px; margin-bottom: 10px; font-size: 0.95rem; color: #f1f2f6;">
-    🤖 ¡La partida contra los bots ha comenzado!
-   </div>
-   <div id="bot-controls"></div>
-  </div>
+      <!-- ARENA PARA BOTS Y PARA ONLINE DIGITAL -->
+      <div id="bot-arena" class="arena-box hidden">
+        <div id="secret-clue-banner" class="secret-clue-alert hidden"></div>
+        <div id="bot-log" class="arena-log">
+          🤖 ¡La investigación ha comenzado!
+        </div>
+        <div id="bot-controls"></div>
+      </div>
      
       <button id="btn-next-turn" class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>
       <button id="btn-go-vote" class="hidden" onclick="openVotingScreen()">Ir a Votación 🗳️</button>
       
-            <div style="margin-top:15px;">
+      <div style="margin-top:15px;">
         <button id="btn-toggle-role" onclick="toggleMyRole()" style="background:#2f3542; border:1px solid #57606f; width:100%;">
           🕵️‍♂️ Ver mi Rol y Pistas Secretas
         </button>
-        <div id="my-role-card" class="hidden" style="margin-top:10px;"></div>
+        <div id="my-role-card" class="hidden" style="margin-top:10px; background:#13151b; padding:12px; border-radius:8px; border:1px solid #383c4a;"></div>
       </div>
 
-      <div class="checklist" style="margin-top:15px; border-top:1px solid #333; padding-top:10px;">
+      <div class="checklist" style="margin-top:15px; border-top:1px solid #2f3542; padding-top:10px;">
         <button id="btn-toggle-notes" class="hidden" onclick="toggleLocalNotes()" style="background:#3742fa; margin-bottom:10px; width:100%;">
           👁️ Ver Libreta Secreta del Jugador
         </button>
         <div id="notes-wrapper">
-          <h4 id="notes-title">📝 Tu Bloc de Notas (Solo tú lo ves)</h4>
+          <h4 id="notes-title" style="margin-bottom:4px;">📝 Tu Bloc de Notas (Solo tú lo ves)</h4>
+          <p style="font-size:0.75rem; color:#888; margin:0 0 8px 0;">Tacha lo descartado o pulsa 🔍 si sospechas que es clave.</p>
           <div id="notes-container"></div>
         </div>
       </div>
-
-      
     </div>
+
     <!-- PANTALLA DE ACUSACIÓN INDIVIDUAL -->
-    <div id="screen-accusation" class="card hidden">
+    <div id="screen-accusation" class="card dossier-card hidden">
       <h2 id="acc-title">🎯 Tu Acusación Secreta</h2>
       <p id="acc-subtitle" style="font-size:0.9rem; color:#ccc;">Elige las 3 claves del crimen. Gana quien acierte las tres:</p>
       
@@ -151,18 +174,19 @@
     </div>
 
     <!-- PANTALLA FINAL: RESULTADO -->
-    <div id="screen-result" class="card hidden" style="text-align:center;">
+    <div id="screen-result" class="card dossier-card hidden" style="text-align:center;">
       <h2 id="result-title"></h2>
       <div id="result-winners-box" style="margin: 12px 0; font-size: 1.05rem;"></div>
-      <div style="background:#2f3542; padding:12px; border-radius:8px; text-align:left; margin:15px 0;">
+      <div style="background:#262934; padding:12px; border-radius:8px; text-align:left; margin:15px 0; border: 1px solid #383c4a;">
         <p style="margin:0 0 8px 0;"><strong>📁 Expediente Real del Caso:</strong></p>
         <ul id="result-solution" style="margin:0;"></ul>
       </div>
       <button onclick="location.reload()">Nueva Partida 🔄</button>
     </div>
-   <!-- VENTANA FLOTANTE DE REGLAS -->
+
+    <!-- VENTANA FLOTANTE DE REGLAS -->
     <div id="rules-modal" class="hidden" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; padding: 20px; box-sizing: border-box; z-index: 999;">
-      <div class="card" style="max-width: 400px; width: 100%; max-height: 85vh; overflow-y: auto; border: 1px solid #444;">
+      <div class="card dossier-card" style="max-width: 400px; width: 100%; max-height: 85vh; overflow-y: auto;">
         <h2 style="margin-top: 0; color: #ff4757;">📖 Reglas Rápidas</h2>
         
         <p><strong>1. Roles Secretos:</strong></p>
@@ -175,7 +199,7 @@
         <ul style="font-size: 0.9rem; color: #ddd;">
           <li>En tu turno, elige a otro jugador y plantea una <strong>hipótesis completa</strong>: <em>Sospechoso + Arma + Lugar</em>.</li>
           <li>Si el interrogado es <strong>Inocente</strong> y tiene alguna de esas 3 pistas, debe desmentir <strong>solo una</strong> (si tiene varias, elige cuál). Si no tiene ninguna, debe decirlo.</li>
-          <li>Usa tu <strong>Bloc de Notas</strong> para tachar pistas y apuntar quién las descartó. Si dos jugadores se contradicen, ¡uno es el Cómplice!</li>
+          <li>Usa tu <strong>Bloc de Notas</strong> para tachar pistas y apuntar quién las descartó.</li>
         </ul>
 
         <p><strong>3. Acusación Secreta:</strong></p>
@@ -187,16 +211,16 @@
         <button onclick="document.getElementById('rules-modal').classList.add('hidden')">Entendido, volver al juego ✅</button>
       </div>
     </div>
-     
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="app.js"></script>
-<script>
+  <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js');
       });
     }
   </script>
-  </body>
+</body>
 </html>
