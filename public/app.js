@@ -1,9 +1,11 @@
 const socket = io();
 socket.on('connect', () => {
-  if (!isLocal && currentRoom && currentRoom.code) {
-    socket.emit('syncRoom', { roomCode: currentRoom.code, playerId: myPlayerId });
+  const savedRoom = sessionStorage.getItem('coartada_room');
+  if (!isLocal && savedRoom && myPlayerId) {
+    socket.emit('reconnectGame', { roomCode: savedRoom, playerId: myPlayerId });
   }
 });
+
 
 let currentRoom = null;
 let myOnlineAssignment = null;
@@ -229,9 +231,9 @@ function shareRoomInvite() {
     prompt('Copia este enlace de invitación:', inviteUrl);
   }
 }
-
 socket.on('roomCreated', (room) => {
   currentRoom = room;
+  sessionStorage.setItem('coartada_room', room.code);
   document.getElementById('btn-start-online').classList.remove('hidden');
   updateLobby(room);
   showScreen('screen-lobby');
@@ -239,12 +241,15 @@ socket.on('roomCreated', (room) => {
 
 socket.on('updateRoom', (room) => {
   currentRoom = room;
+  sessionStorage.setItem('coartada_room', room.code);
   if (room.hostPlayerId === myPlayerId) {
     document.getElementById('btn-start-online').classList.remove('hidden');
   }
   updateLobby(room);
   showScreen('screen-lobby');
 });
+
+
 
 function updateLobby(room) {
   document.getElementById('lobby-code').innerText = room.code;
@@ -437,6 +442,57 @@ socket.on('accusationProgress', ({ count, total }) => {
 
 socket.on('gameOver', (result) => {
   renderFinalResult(result);
+});
+socket.on('reconnectFailed', () => {
+  sessionStorage.removeItem('coartada_room');
+});
+
+socket.on('gameReconnected', ({ room, assignment, hasVoted, accCount }) => {
+  isLocal = false;
+  currentRoom = room;
+  myOnlineAssignment = assignment;
+
+  if (!assignment) return;
+
+  document.getElementById('my-role-card').innerHTML = renderRoleHTML({
+    ...assignment,
+    victim: room.victim
+  });
+
+  setupRoleVisibility();
+  setupNotesVisibility();
+  renderNotes(room.lists);
+
+  const isDigital = room.onlineType === 'digital';
+  document.getElementById('game-mode-tag').innerText = isDigital ? '🌐 Online: Interrogatorio Digital' : '🌐 Online: A viva voz';
+
+  if (room.round > room.maxRounds) {
+    if (hasVoted) {
+      document.getElementById('accusation-form').classList.add('hidden');
+      document.getElementById('accusation-status').innerText = `Acusación enviada (${accCount} de ${room.players.length}). Esperando al resto...`;
+      showScreen('screen-accusation');
+    } else {
+      openVotingScreen();
+    }
+    showToast('🔄 Reconectado a la fase de votación');
+    return;
+  }
+
+  if (isDigital) {
+    document.getElementById('bot-arena').classList.remove('hidden');
+    document.getElementById('btn-next-turn').classList.add('hidden');
+    renderOnlineDigitalTurn(room.players, room.turnIndex, room.round, room.maxRounds);
+    if (room.activeQuery) {
+      socket.emit('syncRoom', { roomCode: room.code, playerId: myPlayerId });
+    }
+  } else {
+    document.getElementById('bot-arena').classList.add('hidden');
+    document.getElementById('btn-next-turn').classList.remove('hidden');
+    updateTurnUI(room.players, room.turnIndex, room.round, room.maxRounds);
+  }
+
+  showScreen('screen-game');
+  showToast('🔄 ¡Conexión recuperada! Sigues en la partida.');
 });
 
 socket.on('errorMsg', (msg) => showToast(msg));
@@ -723,6 +779,7 @@ function confirmAccusation() {
 }
 
 function renderFinalResult(res) {
+ sessionStorage.removeItem('coartada_room');
   playMysterySound('reveal');
   const title = document.getElementById('result-title');
   const winnersBox = document.getElementById('result-winners-box');
