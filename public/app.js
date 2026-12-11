@@ -1,14 +1,76 @@
 const socket = io();
 socket.on('connect', () => {
   if (!isLocal && currentRoom && currentRoom.code) {
-    socket.emit('syncRoom', { roomCode: currentRoom.code });
+    socket.emit('syncRoom', { roomCode: currentRoom.code, playerId: myPlayerId });
   }
 });
 
 let currentRoom = null;
+let myOnlineAssignment = null;
 let isLocal = false;
+let soundEnabled = true;
+let audioCtx = null;
 
-// Identificador único por pestaña/dispositivo
+window.addEventListener('DOMContentLoaded', () => {
+  const params = new URLSearchParams(window.location.search);
+  const salaParam = params.get('sala');
+  if (salaParam) {
+    const codeInput = document.getElementById('room-code-input');
+    if (codeInput) codeInput.value = salaParam.toUpperCase();
+    showToast(`Código de sala ${salaParam.toUpperCase()} cargado. Escribe tu nombre y únete.`);
+  }
+});
+
+function showToast(msg) {
+  const box = document.getElementById('toast-box');
+  if (!box) return;
+  box.innerText = msg;
+  box.classList.remove('hidden');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3500);
+}
+
+function toggleCoartadaSound() {
+  soundEnabled = !soundEnabled;
+  const btn = document.getElementById('btn-sound-coartada');
+  if (btn) btn.innerText = soundEnabled ? '🔊 Sonido ON' : '🔇 Sonido OFF';
+}
+
+function playMysterySound(type) {
+  if (!soundEnabled) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    const now = audioCtx.currentTime;
+
+    if (type === 'turn') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(340, now);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.start(now); osc.stop(now + 0.09);
+    } else if (type === 'reveal') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.linearRampToValueAtTime(110, now + 0.35);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      osc.start(now); osc.stop(now + 0.35);
+    } else if (type === 'clue') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(780, now + 0.18);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now); osc.stop(now + 0.18);
+    }
+  } catch (e) {}
+}
+
 let myPlayerId = sessionStorage.getItem('coartada_pid');
 if (!myPlayerId) {
   myPlayerId = 'p_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now();
@@ -22,63 +84,6 @@ const LOCAL_DATA = {
 };
 
 let localState = {};
-// ==========================================
-// EFECTOS DE SONIDO (MISTERIO)
-// ==========================================
-let coartadaSoundOn = true;
-let coartadaAudioCtx = null;
-
-function toggleCoartadaSound() {
-  coartadaSoundOn = !coartadaSoundOn;
-  const btn = document.getElementById('btn-sound-coartada');
-  if (btn) {
-    btn.innerText = coartadaSoundOn ? '🔊 Sonido' : '🔇 Silencio';
-    btn.style.background = coartadaSoundOn ? '#3742fa' : '#57606f';
-  }
-  if (coartadaSoundOn) playCoartadaTone(520, 0.08, 'sine');
-}
-
-function playCoartadaTone(freq, duration, type = 'sine', delay = 0) {
-  if (!coartadaSoundOn) return;
-  try {
-    if (!coartadaAudioCtx) coartadaAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (coartadaAudioCtx.state === 'suspended') coartadaAudioCtx.resume();
-
-    const osc = coartadaAudioCtx.createOscillator();
-    const gain = coartadaAudioCtx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, coartadaAudioCtx.currentTime + delay);
-
-    gain.gain.setValueAtTime(0.14, coartadaAudioCtx.currentTime + delay);
-    gain.gain.exponentialRampToValueAtTime(0.001, coartadaAudioCtx.currentTime + delay + duration);
-
-    osc.connect(gain);
-    gain.connect(coartadaAudioCtx.destination);
-    osc.start(coartadaAudioCtx.currentTime + delay);
-    osc.stop(coartadaAudioCtx.currentTime + delay + duration);
-  } catch (e) {}
-}
-
-function soundPencilTick() {
-  playCoartadaTone(800, 0.04, 'triangle', 0);
-}
-
-function soundTurnMystery() {
-  playCoartadaTone(330, 0.12, 'sine', 0);      // Mi
-  playCoartadaTone(392, 0.16, 'sine', 0.10);   // Sol
-}
-
-function soundVictoryInnocents() {
-  playCoartadaTone(523.25, 0.12, 'triangle', 0);    // Do
-  playCoartadaTone(659.25, 0.12, 'triangle', 0.12); // Mi
-  playCoartadaTone(783.99, 0.28, 'triangle', 0.24); // Sol
-}
-
-function soundVictoryKiller() {
-  playCoartadaTone(220, 0.20, 'sawtooth', 0);       // La grave
-  playCoartadaTone(155.56, 0.35, 'sawtooth', 0.18); // Mi bemol grave (tritono de suspense)
-}
-
 
 function getActiveLists() {
   const parseInput = (id, fallback) => {
@@ -102,16 +107,13 @@ function showScreen(id) {
   document.getElementById(id).classList.remove('hidden');
 }
 
-// ==========================================
-// MODO 1 SOLO MÓVIL (LOCAL)
-// ==========================================
 function startLocalSetup() {
   isLocal = true;
   const victim = document.getElementById('victim-input').value.trim() || "Don Misterio";
   const names = document.getElementById('local-players').value.split(',').map(n => n.trim()).filter(Boolean);
 
   if (names.length < 3 || names.length > 12) {
-    return alert("Introduce entre 3 y 12 nombres separados por comas.");
+    return showToast("Introduce entre 3 y 12 nombres separados por comas.");
   }
 
   const diffVal = document.getElementById('difficulty-select').value;
@@ -157,7 +159,7 @@ function startLocalSetup() {
     maxRounds: names.length <= 6 ? 3 : 2,
     lists: { suspects, weapons, places },
     accIndex: 0,
-    localWinners: []
+    localWinners: new Array()
   };
 
   prepareLocalPass();
@@ -173,6 +175,7 @@ function prepareLocalPass() {
 }
 
 function revealLocalRole() {
+  playMysterySound('reveal');
   const player = localState.players[localState.passIndex];
   const box = document.getElementById('local-secret-box');
   box.innerHTML = renderRoleHTML({ ...player, victim: localState.victim });
@@ -187,35 +190,44 @@ function nextLocalPass() {
     prepareLocalPass();
   } else {
     isBotMode = false;
-    document.getElementById('my-role-card').innerHTML = `<p style="color:#aaa; font-size:0.9rem;">Modo 1 Móvil: Los roles están ocultos. ¡Usad la memoria!</p>`;
-    localState.playerNotes = {}; // Aquí guardaremos las notas separadas de cada jugador
+    document.getElementById('game-mode-tag').innerText = '📱 Modo 1 Móvil';
+    document.getElementById('bot-arena').classList.add('hidden');
+    document.getElementById('btn-next-turn').classList.remove('hidden');
+    document.getElementById('my-role-card').innerHTML = `<p style="color:#aaa; font-size:0.9rem;">Modo 1 Móvil: Los roles están ocultos.</p>`;
+    localState.playerNotes = {};
     setupRoleVisibility();
     setupNotesVisibility();
     updateTurnUI(localState.players, localState.turnIndex, localState.round, localState.maxRounds);
     showScreen('screen-game');
   }
 }
-
-
-// ==========================================
-// MODO VARIOS MÓVILES (ONLINE)
-// ==========================================
 function createOnlineRoom() {
   isLocal = false;
   const playerName = document.getElementById('online-name').value.trim();
   const victimName = document.getElementById('victim-input').value.trim();
   const difficulty = document.getElementById('difficulty-select').value;
-  if (!playerName) return alert("Escribe tu nombre");
-  socket.emit('createRoom', { playerName, playerId: myPlayerId, victimName, customLists: getActiveLists(), difficulty });
+  const onlineType = document.getElementById('online-type-select').value;
+  if (!playerName) return showToast("Escribe tu nombre primero.");
+  socket.emit('createRoom', { playerName, playerId: myPlayerId, victimName, customLists: getActiveLists(), difficulty, onlineType });
 }
-
 
 function joinOnlineRoom() {
   isLocal = false;
   const playerName = document.getElementById('online-name').value.trim();
   const roomCode = document.getElementById('room-code-input').value.trim();
-  if (!playerName || !roomCode) return alert("Escribe tu nombre y el código");
+  if (!playerName || !roomCode) return showToast("Escribe tu nombre y el código de sala.");
   socket.emit('joinRoom', { roomCode, playerName, playerId: myPlayerId });
+}
+
+function shareRoomInvite() {
+  if (!currentRoom || !currentRoom.code) return;
+  const inviteUrl = `${window.location.origin}/?sala=${currentRoom.code}`;
+  const msg = `🔍 ¡Únete a mi partida de Coartada Express!\nCódigo: *${currentRoom.code}*\nEntra directo aquí: ${inviteUrl}`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(msg).then(() => showToast('¡Enlace de invitación copiado para WhatsApp!'));
+  } else {
+    prompt('Copia este enlace de invitación:', inviteUrl);
+  }
 }
 
 socket.on('roomCreated', (room) => {
@@ -237,39 +249,186 @@ socket.on('updateRoom', (room) => {
 function updateLobby(room) {
   document.getElementById('lobby-code').innerText = room.code;
   document.getElementById('lobby-victim').innerText = room.victim;
+  const modeBadge = document.getElementById('lobby-mode-badge');
+  if (modeBadge) {
+    modeBadge.innerText = room.onlineType === 'digital' ? '🕵️‍♂️ Digital' : '🗣️ A viva voz';
+  }
   document.getElementById('lobby-players').innerHTML = room.players.map(p => `<li>${p.name}</li>`).join('');
 }
 
 function startOnlineGame() {
-  if (!currentRoom || !currentRoom.code) {
-    return alert("Error: no hay código de sala.");
-  }
+  if (!currentRoom || !currentRoom.code) return showToast("Error: no hay código de sala.");
   socket.emit('startGame', { roomCode: currentRoom.code });
 }
 
 socket.on('gameStarted', (data) => {
-  socket.emit('syncRoom', { roomCode: currentRoom?.code });
+  socket.emit('syncRoom', { roomCode: currentRoom?.code, playerId: myPlayerId });
   const myData = data.assignments[myPlayerId];
-  if (!myData) return alert("No se encontró tu rol en la sala.");
+  if (!myData) return showToast("No se encontró tu rol en la sala.");
 
+  myOnlineAssignment = myData;
   currentRoom.players = data.players;
   currentRoom.maxRounds = data.maxRounds;
   currentRoom.lists = data.allLists;
+  currentRoom.onlineType = data.onlineType || 'voice';
 
+  playMysterySound('reveal');
   document.getElementById('my-role-card').innerHTML = renderRoleHTML({
     ...myData,
     victim: data.victim
   });
+
   setupRoleVisibility();
-  setupNotesVisibility(); 
+  setupNotesVisibility();
   renderNotes(data.allLists);
-  updateTurnUI(data.players, data.turnIndex, data.round, data.maxRounds);
+
+  const isDigital = currentRoom.onlineType === 'digital';
+  document.getElementById('game-mode-tag').innerText = isDigital ? '🌐 Online: Interrogatorio Digital' : '🌐 Online: A viva voz';
+  document.getElementById('secret-clue-banner').classList.add('hidden');
+
+  if (isDigital) {
+    document.getElementById('bot-arena').classList.remove('hidden');
+    document.getElementById('btn-next-turn').classList.add('hidden');
+    renderOnlineDigitalTurn(data.players, data.turnIndex, data.round, data.maxRounds);
+  } else {
+    document.getElementById('bot-arena').classList.add('hidden');
+    document.getElementById('btn-next-turn').classList.remove('hidden');
+    updateTurnUI(data.players, data.turnIndex, data.round, data.maxRounds);
+  }
+
   showScreen('screen-game');
 });
 
 socket.on('turnUpdated', ({ turnIndex, round }) => {
   if (!currentRoom || !currentRoom.players) return;
-  updateTurnUI(currentRoom.players, turnIndex, round, currentRoom.maxRounds);
+  playMysterySound('turn');
+  if (currentRoom.onlineType === 'digital') {
+    renderOnlineDigitalTurn(currentRoom.players, turnIndex, round, currentRoom.maxRounds);
+  } else {
+    updateTurnUI(currentRoom.players, turnIndex, round, currentRoom.maxRounds);
+  }
+});
+
+function renderOnlineDigitalTurn(players, turnIndex, round, maxRounds) {
+  const banner = document.getElementById('turn-banner');
+  const controls = document.getElementById('bot-controls');
+  const log = document.getElementById('bot-log');
+  controls.innerHTML = '';
+
+  if (round > maxRounds) {
+    banner.innerHTML = `<strong style="color:#ff4757;">¡FIN DEL INTERROGATORIO!</strong><br>Cada jugador debe enviar ahora su acusación secreta.`;
+    document.getElementById('btn-next-turn').classList.add('hidden');
+    document.getElementById('btn-go-vote').classList.remove('hidden');
+    document.getElementById('btn-go-vote').innerText = 'Hacer mi Acusación Final 🎯';
+    return;
+  }
+
+  const current = players[turnIndex];
+  const isMyTurn = current.playerId === myPlayerId;
+
+  banner.innerHTML = `<div>Ronda <strong>${round} de ${maxRounds}</strong></div><div style="font-size:1.15rem; margin-top:4px;">🎙️ Turno de: <strong>${current.name}</strong></div>`;
+
+  if (isMyTurn) {
+    const otherPlayers = players.filter(p => p.playerId !== myPlayerId);
+    const pOpts = otherPlayers.map(p => `<option value="${p.playerId}">${p.name}</option>`).join('');
+    const sOpts = currentRoom.lists.suspects.map(s => `<option value="${s}">${s}</option>`).join('');
+    const wOpts = currentRoom.lists.weapons.map(w => `<option value="${w}">${w}</option>`).join('');
+    const pOptsPlace = currentRoom.lists.places.map(p => `<option value="${p}">${p}</option>`).join('');
+
+    log.innerHTML = `🕵️‍♂️ <strong>Es tu turno.</strong> Elige a quién interrogar y lanza tu hipótesis triple:`;
+    controls.innerHTML = `
+      <label style="font-size:0.85rem; color:#a4b0be;">1. ¿A quién preguntas?</label>
+      <select id="dig-target" style="margin-top:4px; margin-bottom:8px;">${pOpts}</select>
+      <label style="font-size:0.85rem; color:#a4b0be;">2. Hipótesis triple:</label>
+      <div style="display:flex; flex-direction:column; gap:6px; margin-top:4px; margin-bottom:10px;">
+        <select id="dig-suspect">${sOpts}</select>
+        <select id="dig-weapon">${wOpts}</select>
+        <select id="dig-place">${pOptsPlace}</select>
+      </div>
+      <button class="success" onclick="sendDigitalQuestion()">🔍 Lanzar Hipótesis</button>
+    `;
+  } else {
+    log.innerHTML = `⏳ Esperando a que <strong>${current.name}</strong> formule su teoría...`;
+  }
+}
+
+function sendDigitalQuestion() {
+  const targetId = document.getElementById('dig-target').value;
+  const suspect = document.getElementById('dig-suspect').value;
+  const weapon = document.getElementById('dig-weapon').value;
+  const place = document.getElementById('dig-place').value;
+  socket.emit('askDigitalTriple', { roomCode: currentRoom.code, askerId: myPlayerId, targetId, suspect, weapon, place });
+}
+
+socket.on('digitalQuestionAsked', (q) => {
+  const log = document.getElementById('bot-log');
+  const controls = document.getElementById('bot-controls');
+  controls.innerHTML = '';
+
+  log.innerHTML = `
+    <strong>${q.askerName}</strong> pregunta a <strong>${q.targetName}</strong>:<br>
+    <em>"¿Pudo ser <strong>${q.suspect}</strong>, con <strong>${q.weapon}</strong>, en <strong>${q.place}</strong>?"</em>
+  `;
+
+  if (q.targetId === myPlayerId && myOnlineAssignment) {
+    playMysterySound('turn');
+    const askedPhrases = [`NO fue ${q.suspect}`, `NO se usó: ${q.weapon}`, `NO ocurrió en: ${q.place}`];
+    let options = new Array();
+
+    if (myOnlineAssignment.role === 'INOCENTE') {
+      const matching = myOnlineAssignment.clues.filter(c => askedPhrases.includes(c));
+      if (matching.length > 0) {
+        options = matching.map(c => ({ text: `Desmiento: ${c}`, hasClue: true }));
+      } else {
+        options = [{ text: "No puedo desmentir nada de tu teoría.", hasClue: false }];
+      }
+    } else {
+      options = [
+        { text: `Desmiento: NO fue ${q.suspect}`, hasClue: true },
+        { text: `Desmiento: NO se usó: ${q.weapon}`, hasClue: true },
+        { text: `Desmiento: NO ocurrió en: ${q.place}`, hasClue: true },
+        { text: "No puedo desmentir nada de tu teoría.", hasClue: false }
+      ];
+    }
+
+    controls.innerHTML = `<p style="font-size:0.85rem; color:#ffa502; margin-bottom:6px;">❗ Te toca responder en secreto:</p>` +
+      options.map(opt => `
+        <button class="secondary" style="margin-bottom:6px; font-size:0.88rem;" onclick="replyDigitalQuestion('${opt.text.replace(/'/g, "\\'")}', ${opt.hasClue})">
+          ${opt.text}
+        </button>
+      `).join('');
+  }
+});
+
+function replyDigitalQuestion(replyText, hasClue) {
+  socket.emit('answerDigitalTriple', { roomCode: currentRoom.code, replyText, hasClue });
+}
+
+socket.on('digitalQuestionAnsweredPublic', (res) => {
+  const log = document.getElementById('bot-log');
+  const controls = document.getElementById('bot-controls');
+  controls.innerHTML = '';
+
+  const statusText = res.hasClue
+    ? `🤫 <strong>${res.targetName}</strong> le ha mostrado una pista en secreto a <strong>${res.askerName}</strong>.`
+    : `🤷‍♂️ <strong>${res.targetName}</strong> dice que no puede desmentir nada.`;
+
+  log.innerHTML = `
+    <strong>${res.askerName}</strong> preguntó a <strong>${res.targetName}</strong> sobre <em>${res.suspect}, ${res.weapon}, ${res.place}</em>.<br>
+    ${statusText}
+  `;
+
+  const current = currentRoom.players[currentRoom.turnIndex];
+  if (current && current.playerId === myPlayerId) {
+    controls.innerHTML = `<button class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>`;
+  }
+});
+
+socket.on('digitalSecretClue', ({ targetName, replyText }) => {
+  playMysterySound('clue');
+    const banner = document.getElementById('secret-clue-banner');
+  banner.innerHTML = `🔒 <strong>Pista secreta de ${targetName}:</strong> "${replyText}"`;
+  banner.classList.remove('hidden');
 });
 
 socket.on('accusationProgress', ({ count, total }) => {
@@ -280,15 +439,13 @@ socket.on('gameOver', (result) => {
   renderFinalResult(result);
 });
 
-socket.on('errorMsg', (msg) => alert(msg));
-// ==========================================
-// TURNOS Y ACUSACIÓN INDIVIDUAL (COMPARTIDO)
-// ==========================================
+socket.on('errorMsg', (msg) => showToast(msg));
+
 function renderRoleHTML(data) {
   if (data.role === 'ASESINO') {
     return `
       <span class="badge killer">ERES EL CÓMPLICE</span>
-      <p>Eres Cómplice de la muerte de <strong>${data.victim}</strong>.</p>
+      <p style="margin-top:8px;">Eres Cómplice de la muerte de <strong>${data.victim}</strong>.</p>
       <p><strong>Tu crimen real (miente para ocultarlo):</strong></p>
       <ul>
         <li>Sospechoso: <strong>${data.solution.suspect}</strong></li>
@@ -299,11 +456,12 @@ function renderRoleHTML(data) {
     const list = data.clues.length ? data.clues.map(c => `<li>${c}</li>`).join('') : '<li>No tienes cartas (eres Detective puro).</li>';
     return `
       <span class="badge innocent">ERES INOCENTE</span>
-      <p>Investigas la muerte de <strong>${data.victim}</strong>. <strong>No puedes mentir.</strong></p>
+      <p style="margin-top:8px;">Investigas la muerte de <strong>${data.victim}</strong>. <strong>No puedes mentir.</strong></p>
       <p><strong>Tus pistas secretas:</strong></p>
       <ul>${list}</ul>`;
   }
 }
+
 function setupRoleVisibility() {
   const btn = document.getElementById('btn-toggle-role');
   const card = document.getElementById('my-role-card');
@@ -344,21 +502,18 @@ function toggleMyRole() {
   }
 }
 
-
 function setupNotesVisibility() {
   const toggleBtn = document.getElementById('btn-toggle-notes');
   const wrapper = document.getElementById('notes-wrapper');
   const title = document.getElementById('notes-title');
 
   if (isLocal && !isBotMode) {
-    // En 1 solo móvil, empezamos con la libreta oculta
     const currentPlayer = localState.players[localState.turnIndex];
     toggleBtn.classList.remove('hidden');
     toggleBtn.innerText = `👁️ Ver Libreta Secreta de ${currentPlayer.name}`;
     wrapper.classList.add('hidden');
     title.innerText = `📝 Libreta Secreta de ${currentPlayer.name}`;
   } else {
-    // En Online o vs Bots, la libreta siempre se ve
     toggleBtn.classList.add('hidden');
     wrapper.classList.remove('hidden');
     title.innerText = `📝 Tu Bloc de Notas (Solo tú lo ves)`;
@@ -371,38 +526,6 @@ function toggleLocalNotes() {
   const currentPlayer = localState.players[localState.turnIndex];
 
   if (wrapper.classList.contains('hidden')) {
-    // Al abrirla, cargamos las notas exclusivas de este jugador
-    renderNotes(localState.lists, currentPlayer.id);
-    wrapper.classList.remove('hidden');
-    toggleBtn.innerText = `🙈 Ocultar Libreta de ${currentPlayer.name}`;
-    toggleBtn.style.background = '#ff4757';
-  } else {
-    // Al cerrarla, guardamos sus notas y la ocultamos
-    saveCurrentLocalNotes(currentPlayer.id);
-    wrapper.classList.add('hidden');
-    toggleBtn.innerText = `👁️ Ver Libreta Secreta de ${currentPlayer.name}`;
-    toggleBtn.style.background = '#3742fa';
-  }
-}
-
-function saveCurrentLocalNotes(playerId) {
-  if (!localState.playerNotes) localState.playerNotes = {};
-  const rows = document.querySelectorAll('#notes-container .note-row');
-  const saved = [];
-  rows.forEach(row => {
-    const checked = row.querySelector('input[type="checkbox"]').checked;
-    const who = row.querySelector('select').value;
-    saved.push({ checked, who });
-  });
-  localState.playerNotes[playerId] = saved;
-}
-
-function toggleLocalNotes() {
-  const toggleBtn = document.getElementById('btn-toggle-notes');
-  const wrapper = document.getElementById('notes-wrapper');
-  const currentPlayer = localState.players[localState.turnIndex];
-
-  if (wrapper.classList.contains('hidden')) {
     renderNotes(localState.lists, currentPlayer.id);
     wrapper.classList.remove('hidden');
     toggleBtn.innerText = `🙈 Ocultar Libreta de ${currentPlayer.name}`;
@@ -414,21 +537,30 @@ function toggleLocalNotes() {
     toggleBtn.style.background = '#3742fa';
   }
 }
-
 function saveCurrentLocalNotes(playerId) {
   if (!localState.playerNotes) localState.playerNotes = {};
   const rows = document.querySelectorAll('#notes-container .note-row');
-  const saved = [];
+  const saved = new Array();
   rows.forEach(row => {
     const checked = row.querySelector('input[type="checkbox"]').checked;
+    const suspectMarked = row.dataset.suspect === 'true';
     const who = row.querySelector('select').value;
-    saved.push({ checked, who });
+    saved.push({ checked, suspectMarked, who });
   });
   localState.playerNotes[playerId] = saved;
+}
+
+function toggleSuspectMark(btn) {
+  const row = btn.closest('.note-row');
+  const isSuspect = row.dataset.suspect === 'true';
+  row.dataset.suspect = (!isSuspect).toString();
+  btn.style.background = !isSuspect ? '#ffa502' : '#2f3542';
+  btn.style.color = !isSuspect ? '#121212' : '#fff';
+  row.style.borderColor = !isSuspect ? '#ffa502' : 'transparent';
 }
 
 function renderNotes(lists, localPlayerId = null) {
-  let playerNames = [];
+  let playerNames = new Array();
   if (typeof isBotMode !== 'undefined' && isBotMode && botState.players) {
     playerNames = botState.players.map(p => p.name);
   } else if (isLocal && localState.players) {
@@ -439,26 +571,26 @@ function renderNotes(lists, localPlayerId = null) {
 
   const savedData = (localPlayerId !== null && localState.playerNotes && localState.playerNotes[localPlayerId])
     ? localState.playerNotes[localPlayerId]
-    : [];
+    : new Array();
 
   let rowIndex = 0;
 
   const buildSection = (title, items) => `
     <div style="margin-top: 10px; margin-bottom: 5px; font-weight: bold; color: #ff4757; font-size: 0.9rem;">${title}</div>
     ${items.map(item => {
-      const state = savedData[rowIndex] || { checked: false, who: "" };
+      const state = savedData[rowIndex] || { checked: false, suspectMarked: false, who: "" };
       rowIndex++;
-      const playerOptions = `<option value="">-- ¿Quién lo descartó? --</option>` +
+      const playerOptions = `<option value="">-- ¿Quién? --</option>` +
         playerNames.map(name => `<option value="${name}" ${state.who === name ? 'selected' : ''}>🗣️ ${name}</option>`).join('');
 
       return `
-        <div class="note-row" style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; background: #1e272e; padding: 6px 8px; border-radius: 6px;">
-          <label style="display: flex; align-items: center; margin: 0; flex: 1; font-size: 0.9rem; cursor: pointer; text-decoration: ${state.checked ? 'line-through' : 'none'}; opacity: ${state.checked ? '0.5' : '1'};">
-           <input type="checkbox" ${state.checked ? 'checked' : ''} style="width: auto; margin-right: 8px;" onchange="soundPencilTick(); this.parentElement.style.textDecoration = this.checked ? 'line-through' : 'none'; this.parentElement.style.opacity = this.checked ? '0.5' : '1';">
- 
+        <div class="note-row" data-suspect="${state.suspectMarked}" style="display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-bottom: 6px; background: #1e272e; padding: 6px 8px; border-radius: 6px; border: 1px solid ${state.suspectMarked ? '#ffa502' : 'transparent'};">
+          <label style="display: flex; align-items: center; margin: 0; flex: 1; font-size: 0.88rem; cursor: pointer; text-decoration: ${state.checked ? 'line-through' : 'none'}; opacity: ${state.checked ? '0.5' : '1'};">
+            <input type="checkbox" ${state.checked ? 'checked' : ''} style="width: auto; margin-right: 6px;" onchange="this.parentElement.style.textDecoration = this.checked ? 'line-through' : 'none'; this.parentElement.style.opacity = this.checked ? '0.5' : '1';">
             <span>${item}</span>
           </label>
-          <select style="width: auto; max-width: 145px; padding: 4px; font-size: 0.8rem; margin: 0; background: #121212; color: #f1f2f6; border: 1px solid #444; border-radius: 4px;">
+          <button type="button" onclick="toggleSuspectMark(this)" title="Marcar como sospecha clave" style="width: auto; padding: 4px 7px; margin: 0; font-size: 0.8rem; background: ${state.suspectMarked ? '#ffa502' : '#2f3542'}; color: ${state.suspectMarked ? '#121212' : '#fff'};">🔍</button>
+          <select style="width: auto; max-width: 115px; padding: 4px; font-size: 0.78rem; margin: 0; background: #121212; color: #f1f2f6; border: 1px solid #444; border-radius: 4px;">
             ${playerOptions}
           </select>
         </div>
@@ -474,7 +606,6 @@ function renderNotes(lists, localPlayerId = null) {
 
 function advanceTurn() {
   if (isLocal && !isBotMode) {
-    // Si la libreta estaba abierta, la guardamos y la cerramos antes de pasar el móvil
     const wrapper = document.getElementById('notes-wrapper');
     if (!wrapper.classList.contains('hidden')) {
       saveCurrentLocalNotes(localState.players[localState.turnIndex].id);
@@ -485,6 +616,7 @@ function advanceTurn() {
       localState.turnIndex = 0;
       localState.round++;
     }
+    playMysterySound('turn');
     setupRoleVisibility();
     setupNotesVisibility();
     updateTurnUI(localState.players, localState.turnIndex, localState.round, localState.maxRounds);
@@ -496,8 +628,6 @@ function advanceTurn() {
 function updateTurnUI(players, turnIndex, round, maxRounds) {
   const banner = document.getElementById('turn-banner');
   if (round > maxRounds) {
-    soundTurnMystery();
-
     banner.innerHTML = `<strong style="color:#ff4757;">¡FIN DEL INTERROGATORIO!</strong><br>Cada jugador debe enviar ahora su acusación secreta.`;
     document.getElementById('btn-next-turn').classList.add('hidden');
     document.getElementById('btn-go-vote').classList.remove('hidden');
@@ -508,7 +638,6 @@ function updateTurnUI(players, turnIndex, round, maxRounds) {
   const current = players[turnIndex];
   const next = players[(turnIndex + 1) % players.length];
 
-  // Generamos una pregunta concreta de ejemplo usando las listas de la partida
   const lists = isLocal ? localState.lists : (currentRoom ? currentRoom.lists : LOCAL_DATA);
   const randSuspect = lists.suspects[Math.floor(Math.random() * lists.suspects.length)];
   const randWeapon = lists.weapons[Math.floor(Math.random() * lists.weapons.length)];
@@ -531,9 +660,6 @@ function updateTurnUI(players, turnIndex, round, maxRounds) {
   `;
 }
 
-
-
-// PANTALLA DE ACUSACIÓN INDIVIDUAL
 function openVotingScreen() {
   const lists = isLocal ? localState.lists : currentRoom.lists;
   document.getElementById('acc-suspect').innerHTML = lists.suspects.map(s => `<option value="${s}">${s}</option>`).join('');
@@ -544,7 +670,7 @@ function openVotingScreen() {
 
   if (isLocal) {
     localState.accIndex = 0;
-    localState.localWinners = [];
+    localState.localWinners = new Array();
     prepareLocalAccusationPass();
   } else {
     document.getElementById('acc-title').innerText = '🎯 Tu Acusación Secreta';
@@ -559,7 +685,6 @@ function prepareLocalAccusationPass() {
   document.getElementById('acc-subtitle').innerText = 'Que nadie mire la pantalla. Elige tus 3 sospechas:';
   showScreen('screen-accusation');
 }
-
 function confirmAccusation() {
   const guess = {
     suspect: document.getElementById('acc-suspect').value,
@@ -597,18 +722,16 @@ function confirmAccusation() {
   }
 }
 
-// PANTALLA FINAL
 function renderFinalResult(res) {
+  playMysterySound('reveal');
   const title = document.getElementById('result-title');
   const winnersBox = document.getElementById('result-winners-box');
 
   if (res.winners && res.winners.length > 0) {
-    soundVictoryInnocents(); // <--- AQUÍ VA EL PRIMER SONIDO
     title.innerText = '🎉 ¡CASO RESUELTO!';
     title.style.color = '#2ed573';
     winnersBox.innerHTML = `<p><strong>Ganadores (acertaron las 3 claves):</strong></p><p style="color:#2ed573; font-size:1.2rem; font-weight:bold;">🏆 ${res.winners.join(', ')}</p>`;
   } else {
-    soundVictoryKiller();    // <--- AQUÍ VA EL SEGUNDO SONIDO
     title.innerText = '🕵️‍♂️ ¡GANA EL CÓMPLICE!';
     title.style.color = '#ff4757';
     winnersBox.innerHTML = `<p>Nadie logró acertar las 3 claves del crimen. <strong>${res.killerName}</strong> logró encubrir al culpable.</p>`;
@@ -625,7 +748,7 @@ function renderFinalResult(res) {
 }
 
 // ==========================================
-// MODO 1 JUGADOR VS BOTS (INTERROGATORIO CONCRETO)
+// MODO 1 JUGADOR VS BOTS
 // ==========================================
 let isBotMode = false;
 let botState = {};
@@ -684,9 +807,10 @@ function startBotGame() {
     round: 1,
     maxRounds: 3,
     lists: { suspects, weapons, places },
-    knownClues: []
+    knownClues: new Array()
   };
 
+  document.getElementById('game-mode-tag').innerText = '🤖 Modo vs Bots';
   document.getElementById('my-role-card').innerHTML = renderRoleHTML({
     ...playersData[0],
     victim
@@ -701,10 +825,9 @@ function startBotGame() {
   document.getElementById('bot-log').innerHTML = "🕵️‍♂️ Revisa tu rol secreto, consulta tu libreta y pregunta por pistas concretas.";
 
   showScreen('screen-game');
-  soundTurnMystery();
-
   runBotTurn();
 }
+
 function runBotTurn() {
   const banner = document.getElementById('turn-banner');
   const controls = document.getElementById('bot-controls');
@@ -748,11 +871,7 @@ function runBotTurn() {
 
 function showBotContinueButton() {
   const controls = document.getElementById('bot-controls');
-  controls.innerHTML = `
-    <button onclick="advanceBotTurn()" class="secondary" style="margin-top:8px; width:100%;">
-      Siguiente Turno ➡️
-    </button>
-  `;
+  controls.innerHTML = `<button onclick="advanceBotTurn()" class="secondary" style="margin-top:8px; width:100%;">Siguiente Turno ➡️</button>`;
 }
 
 function askBotTriple() {
@@ -765,13 +884,10 @@ function askBotTriple() {
   const place = document.getElementById('q-place').value;
 
   const answer = getBotTripleAnswer(targetBot, suspect, weapon, place);
-  document.getElementById('bot-log').innerHTML = `
-    <strong>${human.name}</strong> pregunta a <strong>${targetBot.name}</strong>:<br>
-    <em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em><br>
-    💬 <strong>${targetBot.name}:</strong> "${answer}"
-  `;
+  document.getElementById('bot-log').innerHTML = `<strong>${human.name}</strong> pregunta a <strong>${targetBot.name}</strong>:<br> <em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em><br> 💬 <strong>${targetBot.name}:</strong> "${answer}"`;
   showBotContinueButton();
 }
+
 function executeBotTripleQuestion(askerBot) {
   const possibleTargets = botState.players.filter(p => p.id !== askerBot.id);
   const target = possibleTargets[Math.floor(Math.random() * possibleTargets.length)];
@@ -782,18 +898,11 @@ function executeBotTripleQuestion(askerBot) {
 
   if (target.isHuman) {
     const controls = document.getElementById('bot-controls');
-    document.getElementById('bot-log').innerHTML = `
-      ❗ <strong>${askerBot.name}</strong> te pregunta a TI:<br>
-      <em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em>
-    `;
+    document.getElementById('bot-log').innerHTML = `❗ <strong>${askerBot.name}</strong> te pregunta a TI:<br> <em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em>`;
 
-    const askedPhrases = [
-      `NO fue ${suspect}`,
-      `NO se usó: ${weapon}`,
-      `NO ocurrió en: ${place}`
-    ];
+    const askedPhrases = [`NO fue ${suspect}`, `NO se usó: ${weapon}`, `NO ocurrió en: ${place}`];
+    let options = new Array();
 
-    let options = [];
     if (target.role === 'INOCENTE') {
       const matchingClues = target.clues.filter(c => askedPhrases.includes(c));
       if (matchingClues.length > 0) {
@@ -809,53 +918,36 @@ function executeBotTripleQuestion(askerBot) {
         "No puedo desmentir nada de tu teoría."
       ];
     }
-
-    controls.innerHTML = options.map(opt => `
-      <button onclick="humanReplies('${askerBot.name}', '${opt}')" style="margin-bottom:5px; font-size:0.85rem; background:#3742fa; width:100%;">
-        Decir: "${opt}"
-      </button>
-    `).join('');
+    controls.innerHTML = options.map(opt => `<button onclick="humanReplies('${askerBot.name}', '${opt}')" style="margin-bottom:5px; font-size:0.85rem; background:#3742fa; width:100%;">Decir: "${opt}"</button>`).join('');
   } else {
     const answer = getBotTripleAnswer(target, suspect, weapon, place);
-    document.getElementById('bot-log').innerHTML = `
-      <strong>${askerBot.name}</strong> pregunta a <strong>${target.name}</strong>:<br>
-      <em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em><br>
-      💬 <strong>${target.name}:</strong> "${answer}"
-    `;
+    document.getElementById('bot-log').innerHTML = `<strong>${askerBot.name}</strong> pregunta a <strong>${target.name}</strong>:<br> <em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em><br> 💬 <strong>${target.name}:</strong> "${answer}"`;
     showBotContinueButton();
   }
 }
 
 function getBotTripleAnswer(bot, suspect, weapon, place) {
-  const askedPhrases = [
-    `NO fue ${suspect}`,
-    `NO se usó: ${weapon}`,
-    `NO ocurrió en: ${place}`
-  ];
+  const askedPhrases = [`NO fue ${suspect}`, `NO se usó: ${weapon}`, `NO ocurrió en: ${place}`];
 
   if (bot.role === 'INOCENTE') {
     const matching = bot.clues.filter(c => askedPhrases.includes(c));
     if (matching.length > 0) {
-      // Si tiene varias pistas de las 3 nombradas, solo revela UNA al azar
       const chosen = matching[Math.floor(Math.random() * matching.length)];
       botState.knownClues.push(chosen);
       return `Solo te puedo desmentir una cosa: ${chosen}.`;
     }
     return "No puedo desmentir ninguna de esas tres cosas.";
   } else {
-    // El Bot Asesino: mira si le has acertado alguna de las 3 claves reales
-    const realHits = [];
+    const realHits = new Array();
     if (suspect === botState.solution.suspect) realHits.push(`NO fue ${suspect}`);
     if (weapon === botState.solution.weapon) realHits.push(`NO se usó: ${weapon}`);
     if (place === botState.solution.place) realHits.push(`NO ocurrió en: ${place}`);
 
     if (realHits.length > 0) {
-      // Miente desmintiendo una de las claves reales que acertaste
       const lie = realHits[Math.floor(Math.random() * realHits.length)];
       botState.knownClues.push(lie);
       return `Solo te puedo desmentir una cosa: ${lie}.`;
     } else {
-      // Si ninguna de las 3 es la real, a veces dice que no sabe y a veces suelta un farol
       if (Math.random() > 0.35) {
         return "No puedo desmentir ninguna de esas tres cosas.";
       } else {
@@ -869,10 +961,7 @@ function getBotTripleAnswer(bot, suspect, weapon, place) {
 function humanReplies(askerName, replyText) {
   const cleanReply = replyText.replace(" (Mentira / Farol)", "");
   botState.knownClues.push(cleanReply);
-  document.getElementById('bot-log').innerHTML = `
-    <strong>${askerName}</strong> te preguntó.<br>
-    💬 <strong>Tú respondiste:</strong> "${cleanReply}"
-  `;
+  document.getElementById('bot-log').innerHTML = `<strong>${askerName}</strong> te preguntó.<br> 💬 <strong>Tú respondiste:</strong> "${cleanReply}"`;
   showBotContinueButton();
 }
 
@@ -906,7 +995,7 @@ function confirmBotAccusation() {
     place: document.getElementById('acc-place').value
   };
 
-  const winners = [];
+  const winners = new Array();
   const human = botState.players[0];
 
   if (
@@ -939,3 +1028,5 @@ function confirmBotAccusation() {
     victim: botState.victim
   });
 }
+
+
