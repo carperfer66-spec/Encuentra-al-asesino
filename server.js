@@ -545,9 +545,6 @@ function registerAccusation(code, playerId, guess) {
     io.to(code).emit('gameOver', { winners, killerName: killerPlayer.name, solution: room.solution, victim: room.victim });
   }
 }
-
-
-  
-
+ 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Servidor activo en puerto ${PORT}`));
