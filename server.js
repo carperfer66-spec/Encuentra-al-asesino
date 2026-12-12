@@ -191,11 +191,6 @@ io.on('connection', (socket) => {
     socket.emit('roomCreated', rooms[roomCode]);
   });
 
-
-    socket.join(roomCode);
-    socket.emit('roomCreated', rooms[roomCode]);
-  });
-
   socket.on('joinRoom', ({ roomCode, playerName, playerId }) => {
     const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
