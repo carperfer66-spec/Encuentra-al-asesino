@@ -109,17 +109,42 @@ function showScreen(id) {
   document.getElementById(id).classList.remove('hidden');
 }
 
+function getManualSettings() {
+  const cluesEl = document.getElementById('manual-clues-select');
+  const roundsEl = document.getElementById('manual-rounds-select');
+  return {
+    manualClues: cluesEl ? cluesEl.value : 'auto',
+    manualRounds: roundsEl ? roundsEl.value : 'auto'
+  };
+}
+
 function startLocalSetup() {
   isLocal = true;
   const victim = document.getElementById('victim-input').value.trim() || "Don Misterio";
-  const names = document.getElementById('local-players').value.split(',').map(n => n.trim()).filter(Boolean);
+  const rawNames = document.getElementById('local-players').value.split(',').map(n => n.trim()).filter(Boolean);
+  const localTypeEl = document.getElementById('local-type-select');
+  const localType = localTypeEl ? localTypeEl.value : 'voice';
 
-  if (names.length < 3 || names.length > 12) {
-    return showToast("Introduce entre 3 y 12 nombres separados por comas.");
+  if (rawNames.length < 1 || rawNames.length > 12) {
+    return showToast("Introduce entre 1 y 12 nombres separados por comas.");
   }
 
+  const playersList = rawNames.map(name => ({ name, isBot: false }));
+  const botNames = ["🤖 Bot Ana", "🤖 Bot Carlos", "🤖 Bot Elena"];
+  let botIdx = 0;
+  while (playersList.length < 4) {
+    playersList.push({ name: botNames[botIdx++], isBot: true });
+  }
+
+  const innocentsCount = playersList.length - 1;
   const diffVal = document.getElementById('difficulty-select').value;
-  const listSize = diffVal === 'auto' ? (names.length <= 4 ? 3 : (names.length <= 8 ? 4 : 6)) : parseInt(diffVal);
+  const { manualClues, manualRounds } = getManualSettings();
+
+  let listSize = diffVal === 'auto' ? (playersList.length <= 4 ? 3 : (playersList.length <= 8 ? 4 : 6)) : parseInt(diffVal);
+  if (manualClues !== 'auto') {
+    const minListSize = Math.ceil(((parseInt(manualClues) * innocentsCount) + 3) / 3);
+    if (minListSize > listSize) listSize = minListSize;
+  }
 
   const activeData = getActiveLists();
   const suspects = activeData.sospechosos.slice(0, listSize);
@@ -133,41 +158,46 @@ function startLocalSetup() {
     place: pCopy.splice(Math.floor(Math.random() * pCopy.length), 1)[0]
   };
 
-  const clues = [
+  let clues = [
     ...sCopy.map(s => `NO fue ${s}`),
     ...wCopy.map(w => `NO se usó: ${w}`),
     ...pCopy.map(p => `NO ocurrió en: ${p}`)
   ].sort(() => Math.random() - 0.5);
 
-  const killerIndex = Math.floor(Math.random() * names.length);
-  const playersData = names.map((name, idx) => {
+  if (manualClues !== 'auto') {
+    clues = clues.slice(0, parseInt(manualClues) * innocentsCount);
+  }
+
+  const killerIndex = Math.floor(Math.random() * playersList.length);
+  const playersData = playersList.map((p, idx) => {
     if (idx === killerIndex) {
-      return { id: idx, name, role: 'ASESINO', solution };
+      return { id: idx, name: p.name, isBot: p.isBot, role: 'ASESINO', solution, knownClues: [] };
     } else {
-      const innocentsCount = names.length - 1;
       const innocentPos = idx < killerIndex ? idx : idx - 1;
-      return { id: idx, name, role: 'INOCENTE', clues: clues.filter((_, cIdx) => cIdx % innocentsCount === innocentPos) };
+      const myClues = clues.filter((_, cIdx) => cIdx % innocentsCount === innocentPos);
+      return { id: idx, name: p.name, isBot: p.isBot, role: 'INOCENTE', clues: myClues, knownClues: [...myClues] };
     }
   });
 
+  const maxRounds = manualRounds !== 'auto' ? parseInt(manualRounds) : (playersList.length <= 6 ? 3 : 2);
+
   localState = {
-    victim,
-    players: playersData,
-    killerIndex,
-    solution,
-    passIndex: 0,
-    turnIndex: 0,
-    round: 1,
-    maxRounds: names.length <= 6 ? 3 : 2,
-    lists: { suspects, weapons, places },
-    accIndex: 0,
-    localWinners: new Array()
+    victim, localType, players: playersData, killerIndex, solution,
+    passIndex: 0, turnIndex: 0, round: 1, maxRounds,
+    lists: { suspects, weapons, places }, accIndex: 0, localWinners: [], digitalQuery: null
   };
 
   prepareLocalPass();
 }
 
+
 function prepareLocalPass() {
+  while (localState.passIndex < localState.players.length && localState.players[localState.passIndex].isBot) {
+    localState.passIndex++;
+  }
+  if (localState.passIndex >= localState.players.length) {
+    return startLocalBoard();
+  }
   const player = localState.players[localState.passIndex];
   document.getElementById('pass-title').innerText = `Pasa el móvil a: ${player.name}`;
   document.getElementById('local-secret-box').classList.add('hidden');
@@ -188,30 +218,196 @@ function revealLocalRole() {
 
 function nextLocalPass() {
   localState.passIndex++;
-  if (localState.passIndex < localState.players.length) {
-    prepareLocalPass();
+  prepareLocalPass();
+}
+
+function startLocalBoard() {
+  isBotMode = false;
+  localState.playerNotes = {};
+  document.getElementById('my-role-card').innerHTML = `<p style="color:#aaa; font-size:0.9rem;">Modo 1 Móvil: Los roles están ocultos.</p>`;
+  setupRoleVisibility();
+  setupNotesVisibility();
+
+  if (localState.localType === 'digital') {
+    document.getElementById('game-mode-tag').innerText = '📱 1 Móvil: Interrogatorio Digital';
+    document.getElementById('bot-arena').classList.remove('hidden');
+    document.getElementById('btn-next-turn').classList.add('hidden');
+    renderLocalDigitalTurn();
   } else {
-    isBotMode = false;
-    document.getElementById('game-mode-tag').innerText = '📱 Modo 1 Móvil';
+    document.getElementById('game-mode-tag').innerText = '📱 1 Móvil: A viva voz';
     document.getElementById('bot-arena').classList.add('hidden');
     document.getElementById('btn-next-turn').classList.remove('hidden');
-    document.getElementById('my-role-card').innerHTML = `<p style="color:#aaa; font-size:0.9rem;">Modo 1 Móvil: Los roles están ocultos.</p>`;
-    localState.playerNotes = {};
-    setupRoleVisibility();
-    setupNotesVisibility();
     updateTurnUI(localState.players, localState.turnIndex, localState.round, localState.maxRounds);
-    showScreen('screen-game');
+  }
+  showScreen('screen-game');
+}
+function getLocalBotAnswer(bot, suspect, weapon, place) {
+  const asked = [`NO fue ${suspect}`, `NO se usó: ${weapon}`, `NO ocurrió en: ${place}`];
+  if (bot.role === 'INOCENTE') {
+    const match = bot.clues.filter(c => asked.includes(c));
+    return match.length ? { replyText: `Desmiento: ${match[0]}`, hasClue: true } : { replyText: "No puedo desmentir nada de tu teoría.", hasClue: false };
+  } else {
+    const hits = [];
+    if (suspect === localState.solution.suspect) hits.push(`NO fue ${suspect}`);
+    if (weapon === localState.solution.weapon) hits.push(`NO se usó: ${weapon}`);
+    if (place === localState.solution.place) hits.push(`NO ocurrió en: ${place}`);
+    if (hits.length) return { replyText: `Desmiento: ${hits[0]}`, hasClue: true };
+    return Math.random() > 0.35
+      ? { replyText: "No puedo desmentir nada de tu teoría.", hasClue: false }
+      : { replyText: `Desmiento: ${asked[Math.floor(Math.random() * asked.length)]}`, hasClue: true };
   }
 }
+
+function renderLocalDigitalTurn() {
+  const banner = document.getElementById('turn-banner');
+  const controls = document.getElementById('bot-controls');
+  const log = document.getElementById('bot-log');
+  controls.innerHTML = '';
+
+  if (localState.round > localState.maxRounds) {
+    banner.innerHTML = `<strong style="color:#ff4757;">¡FIN DEL INTERROGATORIO!</strong><br>Cada jugador debe hacer ahora su acusación secreta.`;
+    document.getElementById('btn-go-vote').classList.remove('hidden');
+    document.getElementById('btn-go-vote').innerText = 'Pasar a Votación Secreta 🎯';
+    return;
+  }
+
+  const current = localState.players[localState.turnIndex];
+  banner.innerHTML = `<div>Ronda <strong>${localState.round} de ${localState.maxRounds}</strong></div><div style="font-size:1.15rem; margin-top:4px;">🎙️ Turno de: <strong>${current.name}</strong></div>`;
+
+  if (current.isBot) {
+    const targets = localState.players.filter(p => p.id !== current.id);
+    const target = targets[Math.floor(Math.random() * targets.length)];
+    const sPool = localState.lists.suspects.filter(s => !current.knownClues.includes(`NO fue ${s}`));
+    const wPool = localState.lists.weapons.filter(w => !current.knownClues.includes(`NO se usó: ${w}`));
+    const pPool = localState.lists.places.filter(p => !current.knownClues.includes(`NO ocurrió en: ${p}`));
+
+    const suspect = (sPool.length ? sPool : localState.lists.suspects)[Math.floor(Math.random() * (sPool.length || localState.lists.suspects.length))];
+    const weapon = (wPool.length ? wPool : localState.lists.weapons)[Math.floor(Math.random() * (wPool.length || localState.lists.weapons.length))];
+    const place = (pPool.length ? pPool : localState.lists.places)[Math.floor(Math.random() * (pPool.length || localState.lists.places.length))];
+
+    localState.digitalQuery = { asker: current, target, suspect, weapon, place };
+    if (target.isBot) {
+      const res = getLocalBotAnswer(target, suspect, weapon, place);
+      if (res.hasClue && current.role === 'INOCENTE') {
+        const m = res.replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
+        if (m) current.knownClues.push(m[0]);
+      }
+      log.innerHTML = `<strong>${current.name}</strong> pregunta en secreto a <strong>${target.name}</strong>.<br>${res.hasClue ? '🤫 Le ha mostrado una pista.' : '🤷‍♂️ No pudo desmentir nada.'}`;
+      controls.innerHTML = `<button class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>`;
+    } else {
+      log.innerHTML = `📱 <strong>Pasa el móvil a ${target.name}</strong> para responder a <strong>${current.name}</strong>.`;
+      controls.innerHTML = `<button onclick="revealLocalDigitalTarget()" style="background:#ffa502; color:#121212; font-weight:bold;">👁️ Soy ${target.name}, ver pregunta</button>`;
+    }
+    return;
+  }
+
+  const otherPlayers = localState.players.filter(p => p.id !== current.id);
+  const pOpts = otherPlayers.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+  const sOpts = localState.lists.suspects.map(s => `<option value="${s}">${s}</option>`).join('');
+  const wOpts = localState.lists.weapons.map(w => `<option value="${w}">${w}</option>`).join('');
+  const pOptsPlace = localState.lists.places.map(p => `<option value="${p}">${p}</option>`).join('');
+
+  log.innerHTML = `🕵️‍♂️ <strong>${current.name}</strong>, consulta tu rol/libreta si quieres y lanza tu hipótesis:`;
+  controls.innerHTML = `
+    <label style="font-size:0.85rem; color:#a4b0be;">1. ¿A quién preguntas?</label>
+    <select id="loc-dig-target" style="margin-top:4px; margin-bottom:8px;">${pOpts}</select>
+    <label style="font-size:0.85rem; color:#a4b0be;">2. Hipótesis triple:</label>
+    <div style="display:flex; flex-direction:column; gap:6px; margin-top:4px; margin-bottom:10px;">
+      <select id="loc-dig-suspect">${sOpts}</select>
+      <select id="loc-dig-weapon">${wOpts}</select>
+      <select id="loc-dig-place">${pOptsPlace}</select>
+    </div>
+    <button class="success" onclick="sendLocalDigitalQuestion()">🔍 Lanzar Hipótesis</button>
+  `;
+}
+function sendLocalDigitalQuestion() {
+  const wrapper = document.getElementById('notes-wrapper');
+  if (!wrapper.classList.contains('hidden')) {
+    saveCurrentLocalNotes(localState.players[localState.turnIndex].id);
+    wrapper.classList.add('hidden');
+  }
+  document.getElementById('my-role-card').classList.add('hidden');
+  document.getElementById('btn-toggle-role').classList.add('hidden');
+  document.getElementById('btn-toggle-notes').classList.add('hidden');
+
+  const asker = localState.players[localState.turnIndex];
+  const targetId = parseInt(document.getElementById('loc-dig-target').value);
+  const target = localState.players.find(p => p.id === targetId);
+  const suspect = document.getElementById('loc-dig-suspect').value;
+  const weapon = document.getElementById('loc-dig-weapon').value;
+  const place = document.getElementById('loc-dig-place').value;
+
+  localState.digitalQuery = { asker, target, suspect, weapon, place };
+  if (target.isBot) {
+    const res = getLocalBotAnswer(target, suspect, weapon, place);
+    localState.digitalQuery.replyText = res.replyText;
+    localState.digitalQuery.hasClue = res.hasClue;
+    return revealLocalDigitalAnswer();
+  }
+  document.getElementById('bot-log').innerHTML = `📱 <strong>Pasa el móvil a ${target.name}</strong>.<br>Solo <strong>${target.name}</strong> puede mirar ahora.`;
+  document.getElementById('bot-controls').innerHTML = `<button onclick="revealLocalDigitalTarget()" style="background:#ffa502; color:#121212; font-weight:bold;">👁️ Soy ${target.name}, ver pregunta</button>`;
+}
+
+function revealLocalDigitalTarget() {
+  playMysterySound('turn');
+  const { asker, target, suspect, weapon, place } = localState.digitalQuery;
+  document.getElementById('bot-log').innerHTML = `<strong>${asker.name}</strong> te pregunta en secreto:<br><em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em>`;
+  const askedPhrases = [`NO fue ${suspect}`, `NO se usó: ${weapon}`, `NO ocurrió en: ${place}`];
+  let options = [];
+
+  if (target.role === 'INOCENTE') {
+    const matching = target.clues.filter(c => askedPhrases.includes(c));
+    options = matching.length > 0 ? matching.map(c => ({ text: `Desmiento: ${c}`, hasClue: true })) : [{ text: "No puedo desmentir nada de tu teoría.", hasClue: false }];
+  } else {
+    options = [
+      { text: `Desmiento: NO fue ${suspect}`, hasClue: true },
+      { text: `Desmiento: NO se usó: ${weapon}`, hasClue: true },
+      { text: `Desmiento: NO ocurrió en: ${place}`, hasClue: true },
+      { text: "No puedo desmentir nada de tu teoría.", hasClue: false }
+    ];
+  }
+  document.getElementById('bot-controls').innerHTML = `<p style="font-size:0.85rem; color:#ffa502; margin-bottom:6px;">❗ Elige tu respuesta secreta:</p>` +
+    options.map(opt => `<button class="secondary" style="margin-bottom:6px; font-size:0.88rem;" onclick="replyLocalDigital('${opt.text.replace(/'/g, "\\'")}', ${opt.hasClue})">${opt.text}</button>`).join('');
+}
+function replyLocalDigital(replyText, hasClue) {
+  const { asker } = localState.digitalQuery;
+  localState.digitalQuery.replyText = replyText;
+  localState.digitalQuery.hasClue = hasClue;
+  if (asker.isBot) {
+    if (hasClue && asker.role === 'INOCENTE') {
+      const m = replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
+      if (m) asker.knownClues.push(m[0]);
+    }
+    document.getElementById('bot-log').innerHTML = `🔒 Respuesta entregada a <strong>${asker.name}</strong>.`;
+    document.getElementById('bot-controls').innerHTML = `<button class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>`;
+    return;
+  }
+  document.getElementById('bot-log').innerHTML = `🔒 Respuesta registrada.<br>📱 <strong>Devuelve el móvil a ${asker.name}</strong>.`;
+  document.getElementById('bot-controls').innerHTML = `<button class="success" onclick="revealLocalDigitalAnswer()">👁️ Soy ${asker.name}, ver respuesta</button>`;
+}
+
+function revealLocalDigitalAnswer() {
+  playMysterySound('clue');
+  const { asker, target, replyText, hasClue } = localState.digitalQuery;
+  document.getElementById('btn-toggle-role').classList.remove('hidden');
+  setupRoleVisibility();
+  setupNotesVisibility();
+  document.getElementById('bot-log').innerHTML = `🔒 <strong>Respuesta secreta de ${target.name} para ti (${asker.name}):</strong><br><span style="color:${hasClue ? '#2ed573' : '#ffa502'}; font-size:1.05rem;">"${replyText}"</span><br><small style="color:#a4b0be;">Apúntalo en tu libreta secreta antes de pasar turno.</small>`;
+  document.getElementById('bot-controls').innerHTML = `<button class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>`;
+}
+
 function createOnlineRoom() {
   isLocal = false;
   const playerName = document.getElementById('online-name').value.trim();
   const victimName = document.getElementById('victim-input').value.trim();
   const difficulty = document.getElementById('difficulty-select').value;
   const onlineType = document.getElementById('online-type-select').value;
+  const { manualClues, manualRounds } = getManualSettings();
   if (!playerName) return showToast("Escribe tu nombre primero.");
-  socket.emit('createRoom', { playerName, playerId: myPlayerId, victimName, customLists: getActiveLists(), difficulty, onlineType });
+  socket.emit('createRoom', { playerName, playerId: myPlayerId, victimName, customLists: getActiveLists(), difficulty, onlineType, manualClues, manualRounds });
 }
+
+
 
 function joinOnlineRoom() {
   isLocal = false;
@@ -268,7 +464,7 @@ function startOnlineGame() {
 
 socket.on('gameStarted', (data) => {
   socket.emit('syncRoom', { roomCode: currentRoom?.code, playerId: myPlayerId });
-  const myData = data.assignments[myPlayerId];
+ const myData = data.myAssignment;
   if (!myData) return showToast("No se encontró tu rol en la sala.");
 
   myOnlineAssignment = myData;
@@ -526,7 +722,7 @@ function setupRoleVisibility() {
   card.classList.add('hidden');
   btn.style.background = '#2f3542';
 
-  if (isLocal && !isBotMode) {
+ if (isLocal) {
     const currentPlayer = localState.players[localState.turnIndex];
     btn.innerText = `🕵️‍♂️ Ver Rol Secreto de ${currentPlayer.name}`;
   } else {
@@ -539,7 +735,7 @@ function toggleMyRole() {
   const card = document.getElementById('my-role-card');
 
   if (card.classList.contains('hidden')) {
-    if (isLocal && !isBotMode) {
+    if if (isLocal) {
       const currentPlayer = localState.players[localState.turnIndex];
       card.innerHTML = renderRoleHTML({ ...currentPlayer, victim: localState.victim });
     }
@@ -549,7 +745,7 @@ function toggleMyRole() {
   } else {
     card.classList.add('hidden');
     btn.style.background = '#2f3542';
-    if (isLocal && !isBotMode) {
+    if if (isLocal) {
       const currentPlayer = localState.players[localState.turnIndex];
       btn.innerText = `🕵️‍♂️ Ver Rol Secreto de ${currentPlayer.name}`;
     } else {
@@ -563,7 +759,7 @@ function setupNotesVisibility() {
   const wrapper = document.getElementById('notes-wrapper');
   const title = document.getElementById('notes-title');
 
-  if (isLocal && !isBotMode) {
+  if if (isLocal) {
     const currentPlayer = localState.players[localState.turnIndex];
     toggleBtn.classList.remove('hidden');
     toggleBtn.innerText = `👁️ Ver Libreta Secreta de ${currentPlayer.name}`;
@@ -616,10 +812,8 @@ function toggleSuspectMark(btn) {
 }
 
 function renderNotes(lists, localPlayerId = null) {
-  let playerNames = new Array();
-  if (typeof isBotMode !== 'undefined' && isBotMode && botState.players) {
-    playerNames = botState.players.map(p => p.name);
-  } else if (isLocal && localState.players) {
+  let playerNames = [];
+  if (isLocal && localState.players) {
     playerNames = localState.players.map(p => p.name);
   } else if (currentRoom && currentRoom.players) {
     playerNames = currentRoom.players.map(p => p.name);
@@ -627,9 +821,10 @@ function renderNotes(lists, localPlayerId = null) {
 
   const savedData = (localPlayerId !== null && localState.playerNotes && localState.playerNotes[localPlayerId])
     ? localState.playerNotes[localPlayerId]
-    : new Array();
+    : [];
 
   let rowIndex = 0;
+
 
   const buildSection = (title, items) => `
     <div style="margin-top: 10px; margin-bottom: 5px; font-weight: bold; color: #ff4757; font-size: 0.9rem;">${title}</div>
@@ -661,7 +856,7 @@ function renderNotes(lists, localPlayerId = null) {
 }
 
 function advanceTurn() {
-  if (isLocal && !isBotMode) {
+  if (isLocal) {
     const wrapper = document.getElementById('notes-wrapper');
     if (!wrapper.classList.contains('hidden')) {
       saveCurrentLocalNotes(localState.players[localState.turnIndex].id);
@@ -675,11 +870,17 @@ function advanceTurn() {
     playMysterySound('turn');
     setupRoleVisibility();
     setupNotesVisibility();
-    updateTurnUI(localState.players, localState.turnIndex, localState.round, localState.maxRounds);
+    if (localState.localType === 'digital') {
+      renderLocalDigitalTurn();
+    } else {
+      updateTurnUI(localState.players, localState.turnIndex, localState.round, localState.maxRounds);
+    }
   } else {
     socket.emit('nextTurn', { roomCode: currentRoom?.code });
   }
 }
+
+
 
 function updateTurnUI(players, turnIndex, round, maxRounds) {
   const banner = document.getElementById('turn-banner');
@@ -736,11 +937,33 @@ function openVotingScreen() {
 }
 
 function prepareLocalAccusationPass() {
+  while (localState.accIndex < localState.players.length && localState.players[localState.accIndex].isBot) {
+    const bot = localState.players[localState.accIndex];
+    if (bot.role === 'INOCENTE') {
+      const remS = localState.lists.suspects.filter(s => !bot.knownClues.includes(`NO fue ${s}`));
+      const remW = localState.lists.weapons.filter(w => !bot.knownClues.includes(`NO se usó: ${w}`));
+      const remP = localState.lists.places.filter(pl => !bot.knownClues.includes(`NO ocurrió en: ${pl}`));
+      const gS = (remS.length ? remS : localState.lists.suspects)[0];
+      const gW = (remW.length ? remW : localState.lists.weapons)[0];
+      const gP = (remP.length ? remP : localState.lists.places)[0];
+      if (gS === localState.solution.suspect && gW === localState.solution.weapon && gP === localState.solution.place) {
+        localState.localWinners.push(bot.name);
+      }
+    }
+    localState.accIndex++;
+  }
+
+  if (localState.accIndex >= localState.players.length) {
+    const killer = localState.players[localState.killerIndex];
+    return renderFinalResult({ winners: localState.localWinners, killerName: killer.name, solution: localState.solution, victim: localState.victim });
+  }
+
   const player = localState.players[localState.accIndex];
   document.getElementById('acc-title').innerText = `🎯 Turno secreto de: ${player.name}`;
   document.getElementById('acc-subtitle').innerText = 'Que nadie mire la pantalla. Elige tus 3 sospechas:';
   showScreen('screen-accusation');
 }
+
 function confirmAccusation() {
   const guess = {
     suspect: document.getElementById('acc-suspect').value,
@@ -750,33 +973,19 @@ function confirmAccusation() {
 
   if (isLocal) {
     const player = localState.players[localState.accIndex];
-    const isCorrect =
-      guess.suspect === localState.solution.suspect &&
-      guess.weapon === localState.solution.weapon &&
-      guess.place === localState.solution.place;
-
+    const isCorrect = guess.suspect === localState.solution.suspect && guess.weapon === localState.solution.weapon && guess.place === localState.solution.place;
     if (isCorrect && localState.accIndex !== localState.killerIndex) {
       localState.localWinners.push(player.name);
     }
-
     localState.accIndex++;
-    if (localState.accIndex < localState.players.length) {
-      prepareLocalAccusationPass();
-    } else {
-      const killer = localState.players[localState.killerIndex];
-      renderFinalResult({
-        winners: localState.localWinners,
-        killerName: killer.name,
-        solution: localState.solution,
-        victim: localState.victim
-      });
-    }
+    prepareLocalAccusationPass();
   } else {
     document.getElementById('accusation-form').classList.add('hidden');
     document.getElementById('accusation-status').innerText = 'Acusación enviada. Esperando al resto de jugadores...';
     socket.emit('submitIndividualAccusation', { roomCode: currentRoom?.code, playerId: myPlayerId, guess });
   }
 }
+
 
 function renderFinalResult(res) {
  sessionStorage.removeItem('coartada_room');
@@ -804,286 +1013,5 @@ function renderFinalResult(res) {
   showScreen('screen-result');
 }
 
-// ==========================================
-// MODO 1 JUGADOR VS BOTS
-// ==========================================
-let isBotMode = false;
-let botState = {};
-
-function startBotGame() {
-  isLocal = true;
-  isBotMode = true;
-
-  const victim = document.getElementById('victim-input').value.trim() || "Don Misterio";
-  const myName = document.getElementById('online-name').value.trim() || "Tú";
-  const names = [myName, "🤖 Bot Ana", "🤖 Bot Carlos", "🤖 Bot Elena"];
-  const activeData = getActiveLists();
-  const diffVal = document.getElementById('difficulty-select').value;
-  const listSize = diffVal === 'auto' ? 3 : parseInt(diffVal);
-  const suspects = activeData.sospechosos.slice(0, listSize);
-  const weapons = activeData.armas.slice(0, listSize);
-  const places = activeData.lugares.slice(0, listSize);
-
-  const sCopy = [...suspects], wCopy = [...weapons], pCopy = [...places];
-  const solution = {
-    suspect: sCopy.splice(Math.floor(Math.random() * sCopy.length), 1)[0],
-    weapon: wCopy.splice(Math.floor(Math.random() * wCopy.length), 1)[0],
-    place: pCopy.splice(Math.floor(Math.random() * pCopy.length), 1)[0]
-  };
-
-  const clues = [
-    ...sCopy.map(s => `NO fue ${s}`),
-    ...wCopy.map(w => `NO se usó: ${w}`),
-    ...pCopy.map(p => `NO ocurrió en: ${p}`)
-  ].sort(() => Math.random() - 0.5);
-
-  const killerIndex = Math.floor(Math.random() * names.length);
-  const playersData = names.map((name, idx) => {
-    const isHuman = idx === 0;
-    if (idx === killerIndex) {
-      return { id: idx, name, isHuman, role: 'ASESINO', solution };
-    } else {
-      const innocentsCount = names.length - 1;
-      const innocentPos = idx < killerIndex ? idx : idx - 1;
-      return {
-        id: idx,
-        name,
-        isHuman,
-        role: 'INOCENTE',
-        clues: clues.filter((_, cIdx) => cIdx % innocentsCount === innocentPos)
-      };
-    }
-  });
-
-  botState = {
-    victim,
-    players: playersData,
-    killerIndex,
-    solution,
-    turnIndex: 0,
-    round: 1,
-    maxRounds: 3,
-    lists: { suspects, weapons, places },
-    knownClues: new Array()
-  };
-
-  document.getElementById('game-mode-tag').innerText = '🤖 Modo vs Bots';
-  document.getElementById('my-role-card').innerHTML = renderRoleHTML({
-    ...playersData[0],
-    victim
-  });
-
-  setupRoleVisibility();
-  setupNotesVisibility();
-  renderNotes(botState.lists);
-  document.getElementById('bot-arena').classList.remove('hidden');
-  document.getElementById('btn-next-turn').classList.add('hidden');
-  document.getElementById('btn-go-vote').classList.add('hidden');
-  document.getElementById('bot-log').innerHTML = "🕵️‍♂️ Revisa tu rol secreto, consulta tu libreta y pregunta por pistas concretas.";
-
-  showScreen('screen-game');
-  runBotTurn();
-}
-
-function runBotTurn() {
-  const banner = document.getElementById('turn-banner');
-  const controls = document.getElementById('bot-controls');
-  controls.innerHTML = '';
-
-  if (botState.round > botState.maxRounds) {
-    banner.innerHTML = `<strong style="color:#ff4757;">¡FIN DEL INTERROGATORIO!</strong><br>Es hora de hacer tu acusación final.`;
-    controls.innerHTML = `<button onclick="openBotVoting()" style="background:#ff4757;">🎯 Hacer mi Acusación Final</button>`;
-    return;
-  }
-
-  const current = botState.players[botState.turnIndex];
-  banner.innerHTML = `<div>Ronda <strong>${botState.round} de ${botState.maxRounds}</strong></div><div style="font-size:1.1rem; margin-top:4px;">🎙️ Turno de: <strong>${current.name}</strong></div>`;
-
-  if (current.isHuman) {
-    const sOpts = botState.lists.suspects.map(s => `<option value="${s}">${s}</option>`).join('');
-    const wOpts = botState.lists.weapons.map(w => `<option value="${w}">${w}</option>`).join('');
-    const pOpts = botState.lists.places.map(p => `<option value="${p}">${p}</option>`).join('');
-
-    controls.innerHTML = `
-      <p style="font-size:0.9rem; margin-bottom:6px;">1. ¿A qué bot le lanzas tu teoría?</p>
-      <select id="bot-target" style="margin-bottom:8px;">
-        <option value="1">🤖 Bot Ana</option>
-        <option value="2">🤖 Bot Carlos</option>
-        <option value="3">🤖 Bot Elena</option>
-      </select>
-      <p style="font-size:0.9rem; margin-bottom:6px;">2. Plantea tu hipótesis triple:</p>
-      <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;">
-        <select id="q-suspect">${sOpts}</select>
-        <select id="q-weapon">${wOpts}</select>
-        <select id="q-place">${pOpts}</select>
-      </div>
-      <button onclick="askBotTriple()" style="width:100%; background:#2ed573; color:#121212; font-weight:bold;">
-        🔍 Contrastar Hipótesis
-      </button>
-    `;
-  } else {
-    executeBotTripleQuestion(current);
-  }
-}
-
-function showBotContinueButton() {
-  const controls = document.getElementById('bot-controls');
-  controls.innerHTML = `<button onclick="advanceBotTurn()" class="secondary" style="margin-top:8px; width:100%;">Siguiente Turno ➡️</button>`;
-}
-
-function askBotTriple() {
-  const targetIdx = parseInt(document.getElementById('bot-target').value);
-  const targetBot = botState.players[targetIdx];
-  const human = botState.players[0];
-
-  const suspect = document.getElementById('q-suspect').value;
-  const weapon = document.getElementById('q-weapon').value;
-  const place = document.getElementById('q-place').value;
-
-  const answer = getBotTripleAnswer(targetBot, suspect, weapon, place);
-  document.getElementById('bot-log').innerHTML = `<strong>${human.name}</strong> pregunta a <strong>${targetBot.name}</strong>:<br> <em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em><br> 💬 <strong>${targetBot.name}:</strong> "${answer}"`;
-  showBotContinueButton();
-}
-
-function executeBotTripleQuestion(askerBot) {
-  const possibleTargets = botState.players.filter(p => p.id !== askerBot.id);
-  const target = possibleTargets[Math.floor(Math.random() * possibleTargets.length)];
-
-  const suspect = botState.lists.suspects[Math.floor(Math.random() * botState.lists.suspects.length)];
-  const weapon = botState.lists.weapons[Math.floor(Math.random() * botState.lists.weapons.length)];
-  const place = botState.lists.places[Math.floor(Math.random() * botState.lists.places.length)];
-
-  if (target.isHuman) {
-    const controls = document.getElementById('bot-controls');
-    document.getElementById('bot-log').innerHTML = `❗ <strong>${askerBot.name}</strong> te pregunta a TI:<br> <em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em>`;
-
-    const askedPhrases = [`NO fue ${suspect}`, `NO se usó: ${weapon}`, `NO ocurrió en: ${place}`];
-    let options = new Array();
-
-    if (target.role === 'INOCENTE') {
-      const matchingClues = target.clues.filter(c => askedPhrases.includes(c));
-      if (matchingClues.length > 0) {
-        options = matchingClues.map(c => `Desmiento una cosa: ${c}.`);
-      } else {
-        options = ["No puedo desmentir nada de tu teoría."];
-      }
-    } else {
-      options = [
-        `Desmiento una cosa: NO fue ${suspect}. (Mentira / Farol)`,
-        `Desmiento una cosa: NO se usó: ${weapon}. (Mentira / Farol)`,
-        `Desmiento una cosa: NO ocurrió en: ${place}. (Mentira / Farol)`,
-        "No puedo desmentir nada de tu teoría."
-      ];
-    }
-    controls.innerHTML = options.map(opt => `<button onclick="humanReplies('${askerBot.name}', '${opt}')" style="margin-bottom:5px; font-size:0.85rem; background:#3742fa; width:100%;">Decir: "${opt}"</button>`).join('');
-  } else {
-    const answer = getBotTripleAnswer(target, suspect, weapon, place);
-    document.getElementById('bot-log').innerHTML = `<strong>${askerBot.name}</strong> pregunta a <strong>${target.name}</strong>:<br> <em>"¿Pudo ser <strong>${suspect}</strong>, con <strong>${weapon}</strong>, en <strong>${place}</strong>?"</em><br> 💬 <strong>${target.name}:</strong> "${answer}"`;
-    showBotContinueButton();
-  }
-}
-
-function getBotTripleAnswer(bot, suspect, weapon, place) {
-  const askedPhrases = [`NO fue ${suspect}`, `NO se usó: ${weapon}`, `NO ocurrió en: ${place}`];
-
-  if (bot.role === 'INOCENTE') {
-    const matching = bot.clues.filter(c => askedPhrases.includes(c));
-    if (matching.length > 0) {
-      const chosen = matching[Math.floor(Math.random() * matching.length)];
-      botState.knownClues.push(chosen);
-      return `Solo te puedo desmentir una cosa: ${chosen}.`;
-    }
-    return "No puedo desmentir ninguna de esas tres cosas.";
-  } else {
-    const realHits = new Array();
-    if (suspect === botState.solution.suspect) realHits.push(`NO fue ${suspect}`);
-    if (weapon === botState.solution.weapon) realHits.push(`NO se usó: ${weapon}`);
-    if (place === botState.solution.place) realHits.push(`NO ocurrió en: ${place}`);
-
-    if (realHits.length > 0) {
-      const lie = realHits[Math.floor(Math.random() * realHits.length)];
-      botState.knownClues.push(lie);
-      return `Solo te puedo desmentir una cosa: ${lie}.`;
-    } else {
-      if (Math.random() > 0.35) {
-        return "No puedo desmentir ninguna de esas tres cosas.";
-      } else {
-        const randomLie = askedPhrases[Math.floor(Math.random() * askedPhrases.length)];
-        return `Solo te puedo desmentir una cosa: ${randomLie}.`;
-      }
-    }
-  }
-}
-
-function humanReplies(askerName, replyText) {
-  const cleanReply = replyText.replace(" (Mentira / Farol)", "");
-  botState.knownClues.push(cleanReply);
-  document.getElementById('bot-log').innerHTML = `<strong>${askerName}</strong> te preguntó.<br> 💬 <strong>Tú respondiste:</strong> "${cleanReply}"`;
-  showBotContinueButton();
-}
-
-function advanceBotTurn() {
-  botState.turnIndex++;
-  if (botState.turnIndex >= botState.players.length) {
-    botState.turnIndex = 0;
-    botState.round++;
-  }
-  runBotTurn();
-}
-
-function openBotVoting() {
-  document.getElementById('acc-suspect').innerHTML = botState.lists.suspects.map(s => `<option value="${s}">${s}</option>`).join('');
-  document.getElementById('acc-weapon').innerHTML = botState.lists.weapons.map(w => `<option value="${w}">${w}</option>`).join('');
-  document.getElementById('acc-place').innerHTML = botState.lists.places.map(p => `<option value="${p}">${p}</option>`).join('');
-  document.getElementById('acc-title').innerText = '🎯 Tu Acusación Final';
-  document.getElementById('acc-subtitle').innerText = 'Elige las 3 claves reales del crimen:';
-  document.getElementById('accusation-form').classList.remove('hidden');
-
-  const confirmBtn = document.querySelector('#accusation-form button');
-  confirmBtn.setAttribute('onclick', 'confirmBotAccusation()');
-
-  showScreen('screen-accusation');
-}
-
-function confirmBotAccusation() {
-  const guess = {
-    suspect: document.getElementById('acc-suspect').value,
-    weapon: document.getElementById('acc-weapon').value,
-    place: document.getElementById('acc-place').value
-  };
-
-  const winners = new Array();
-  const human = botState.players[0];
-
-  if (
-    human.role === 'INOCENTE' &&
-    guess.suspect === botState.solution.suspect &&
-    guess.weapon === botState.solution.weapon &&
-    guess.place === botState.solution.place
-  ) {
-    winners.push(human.name);
-  }
-
-  botState.players.forEach(p => {
-    if (!p.isHuman && p.role === 'INOCENTE') {
-      if (Math.random() > 0.5) {
-        winners.push(p.name);
-      }
-    }
-  });
-
-  const confirmBtn = document.querySelector('#accusation-form button');
-  confirmBtn.setAttribute('onclick', 'confirmAccusation()');
-  document.getElementById('bot-arena').classList.add('hidden');
-  document.getElementById('btn-next-turn').classList.remove('hidden');
-
-  const killer = botState.players[botState.killerIndex];
-  renderFinalResult({
-    winners,
-    killerName: killer.name,
-    solution: botState.solution,
-    victim: botState.victim
-  });
-}
 
 
