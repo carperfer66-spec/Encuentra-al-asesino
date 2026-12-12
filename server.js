@@ -368,8 +368,7 @@ io.on('connection', (socket) => {
       round: 1,
       assignments
     });
-  });
-
+ 
   socket.on('askDigitalTriple', ({ roomCode, askerId, targetId, suspect, weapon, place }) => {
     const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
