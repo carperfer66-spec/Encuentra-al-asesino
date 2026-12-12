@@ -56,7 +56,30 @@
         <option value="4">🟡 Normal (4 sospechosos / armas / lugares)</option>
         <option value="6">🔴 Difícil (6 sospechosos / armas / lugares)</option>
       </select>
-      
+            <div style="display:flex; gap:8px; margin-top:10px;">
+        <div style="flex:1;">
+          <label for="manual-clues-select" style="display:block; font-size:0.82rem; color:#ccc;">🃏 Pistas / inocente:</label>
+          <select id="manual-clues-select" style="margin-top:4px; font-size:0.9rem;">
+            <option value="auto">Auto (Defecto)</option>
+            <option value="1">1 pista</option>
+            <option value="2">2 pistas</option>
+            <option value="3">3 pistas</option>
+            <option value="4">4 pistas</option>
+          </select>
+        </div>
+        <div style="flex:1;">
+          <label for="manual-rounds-select" style="display:block; font-size:0.82rem; color:#ccc;">🔄 Nº de Rondas:</label>
+          <select id="manual-rounds-select" style="margin-top:4px; font-size:0.9rem;">
+            <option value="auto">Auto (Defecto)</option>
+            <option value="1">1 ronda</option>
+            <option value="2">2 rondas</option>
+            <option value="3">3 rondas</option>
+            <option value="4">4 rondas</option>
+            <option value="5">5 rondas</option>
+          </select>
+        </div>
+      </div>
+
       <details style="margin-top: 12px; background: #222530; padding: 10px; border-radius: 8px;">
         <summary style="cursor: pointer; font-weight: bold; color: #ffa502;">⚙️ Personalizar listas (Opcional)</summary>
         <p style="font-size: 0.8rem; color: #bbb; margin: 8px 0 4px 0;">Escribe 6 elementos separados por comas. Si lo dejas vacío, se usarán los clásicos.</p>
@@ -66,12 +89,16 @@
       </details>
       
       <hr style="border-color:#2f3542; margin: 18px 0;">
-      <h3>📱 Modo 1 Solo Móvil</h3>
-      <p style="font-size:0.85rem; color:#a4b0be;">Ideal para pasar el teléfono de mano en mano.</p>
-      <input type="text" id="local-players" placeholder="Nombres separados por comas (3-12)">
+            <h3>📱 Modo 1 Solo Móvil</h3>
+      <p style="font-size:0.85rem; color:#a4b0be;">Si sois menos de 4 jugadores, se rellenará automáticamente con Bots.</p>
+      <input type="text" id="local-players" placeholder="Nombres separados por comas (1-12)">
+      <label for="local-type-select" style="display:block; margin-top:10px; font-size:0.85rem; color:#a4b0be;">Modo de interrogatorio:</label>
+      <select id="local-type-select" style="margin-top:4px;">
+        <option value="voice">🗣️ A viva voz (Clásico en la misma mesa)</option>
+        <option value="digital">🕵️‍♂️ Interrogatorio Digital (Pistas secretas por turno)</option>
+      </select>
       <button onclick="startLocalSetup()">Jugar en este Móvil</button>
-      <button class="success" onclick="startBotGame()" style="margin-top: 10px;">
-        🤖 Jugar Solo (vs Bots)
+
       </button>
 
       <hr style="border-color:#2f3542; margin: 18px 0;">
@@ -101,7 +128,8 @@
       </button>
       <p style="font-size:0.85rem; color:#a4b0be; margin-bottom:4px;">Investigadores conectados:</p>
       <ul id="lobby-players"></ul>
-      <button id="btn-start-online" class="hidden" onclick="startOnlineGame()">Empezar Partida (Mín. 3)</button>
+           <button id="btn-start-online" class="hidden" onclick="startOnlineGame()">Empezar Partida (Si hay &lt;4 se añaden Bots)</button>
+ 
     </div>
     <!-- REPARTO EN 1 MÓVIL -->
     <div id="screen-local-pass" class="card dossier-card hidden" style="text-align:center;">
