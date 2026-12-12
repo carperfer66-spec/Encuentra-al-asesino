@@ -166,14 +166,14 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('createRoom', ({ playerName, playerId, victimName, customLists, difficulty, onlineType }) => {
+  socket.on('createRoom', ({ playerName, playerId, victimName, customLists, difficulty, onlineType, manualClues, manualRounds }) => {
     const roomCode = generateRoomCode();
     rooms[roomCode] = {
       code: roomCode,
       victim: victimName || "Don Misterio",
       onlineType: onlineType || 'voice',
       hostPlayerId: playerId,
-      players: [{ playerId, name: playerName, socketId: socket.id }],
+      players: [{ playerId, name: playerName, socketId: socket.id, isBot: false }],
       started: false,
       turnIndex: 0,
       round: 1,
@@ -183,8 +183,14 @@ io.on('connection', (socket) => {
       killerPlayerId: null,
       lists: null,
       customLists: customLists || null,
-      difficulty: difficulty || 'auto'
+      difficulty: difficulty || 'auto',
+      manualClues: manualClues || 'auto',
+      manualRounds: manualRounds || 'auto'
     };
+    socket.join(roomCode);
+    socket.emit('roomCreated', rooms[roomCode]);
+  });
+
 
     socket.join(roomCode);
     socket.emit('roomCreated', rooms[roomCode]);
@@ -227,11 +233,22 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('startGame', ({ roomCode }) => {
+   socket.on('startGame', ({ roomCode }) => {
     const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
     if (!room) return socket.emit('errorMsg', 'Sala no encontrada. Recarga la página.');
-    if (room.players.length < 3) return socket.emit('errorMsg', 'Se necesitan al menos 3 jugadores.');
+    if (room.players.length < 1) return socket.emit('errorMsg', 'Se necesita al menos 1 jugador.');
+
+    const botNames = ["🤖 Bot Ana", "🤖 Bot Carlos", "🤖 Bot Elena"];
+    let botIdx = 0;
+    while (room.players.length < 4) {
+      room.players.push({
+        playerId: `bot_${Date.now()}_${botIdx}`,
+        name: botNames[botIdx++],
+        socketId: null,
+        isBot: true
+      });
+    }
 
     room.started = true;
     room.accusations = {};
@@ -240,19 +257,70 @@ io.on('connection', (socket) => {
     room.activeQuery = null;
 
     const count = room.players.length;
+    const innocentsCount = count - 1;
     const diff = room.difficulty || 'auto';
-    const listSize = diff === 'auto' ? (count <= 4 ? 3 : (count <= 8 ? 4 : 6)) : parseInt(diff);
+    const manualClues = room.manualClues || 'auto';
+
+    let listSize = diff === 'auto' ? (count <= 4 ? 3 : (count <= 8 ? 4 : 6)) : parseInt(diff);
+    if (manualClues !== 'auto') {
+      const minListSize = Math.ceil(((parseInt(manualClues) * innocentsCount) + 3) / 3);
+      if (minListSize > listSize) listSize = minListSize;
+    }
 
     const sourceData = room.customLists || DATA;
     const suspects = [...sourceData.sospechosos].slice(0, listSize);
     const weapons = [...sourceData.armas].slice(0, listSize);
     const places = [...sourceData.lugares].slice(0, listSize);
-
-    room.lists = {
-      suspects: [...suspects],
-      weapons: [...weapons],
-      places: [...places]
+    room.lists = { suspects: [...suspects], weapons: [...weapons], places: [...places] };
+    room.solution = {
+      suspect: suspects.splice(Math.floor(Math.random() * suspects.length), 1)[0],
+      weapon: weapons.splice(Math.floor(Math.random() * weapons.length), 1)[0],
+      place: places.splice(Math.floor(Math.random() * places.length), 1)[0]
     };
+    let clues = [
+      ...suspects.map(s => `NO fue ${s}`),
+      ...weapons.map(w => `NO se usó: ${w}`),
+      ...places.map(p => `NO ocurrió en: ${p}`)
+    ].sort(() => Math.random() - 0.5);
+
+    if (manualClues !== 'auto') {
+      clues = clues.slice(0, parseInt(manualClues) * innocentsCount);
+    }
+
+    const killerIndex = Math.floor(Math.random() * count);
+    room.killerPlayerId = room.players[killerIndex].playerId;
+    const maxRounds = (room.manualRounds && room.manualRounds !== 'auto') ? parseInt(room.manualRounds) : (count <= 6 ? 3 : 2);
+
+    const assignments = {};
+    room.players.forEach((player, idx) => {
+      if (idx === killerIndex) {
+        assignments[player.playerId] = { role: 'ASESINO', solution: room.solution, knownClues: [] };
+      } else {
+        const innocentPos = idx < killerIndex ? idx : idx - 1;
+        const myClues = clues.filter((_, cIdx) => cIdx % innocentsCount === innocentPos);
+        assignments[player.playerId] = { role: 'INOCENTE', clues: myClues, knownClues: [...myClues] };
+      }
+    });
+    room.assignments = assignments;
+    room.maxRounds = maxRounds;
+
+    room.players.forEach(player => {
+      if (player.socketId) {
+        io.to(player.socketId).emit('gameStarted', {
+          victim: room.victim,
+          onlineType: room.onlineType,
+          allLists: room.lists,
+          players: room.players,
+          maxRounds,
+          turnIndex: 0,
+          round: 1,
+          myAssignment: assignments[player.playerId]
+        });
+      }
+    });
+    processServerBotTurn(code);
+  });
+
 
     room.solution = {
       suspect: suspects.splice(Math.floor(Math.random() * suspects.length), 1)[0],
@@ -315,6 +383,23 @@ io.on('connection', (socket) => {
     io.to(code).emit('digitalQuestionAsked', room.activeQuery);
   });
 
+  socket.on('askDigitalTriple', ({ roomCode, askerId, targetId, suspect, weapon, place }) => {
+    const code = roomCode?.toUpperCase().trim();
+    const room = rooms[code];
+    if (!room) return;
+
+    const asker = room.players.find(p => p.playerId === askerId);
+    const target = room.players.find(p => p.playerId === targetId);
+    if (!asker || !target) return;
+
+    room.activeQuery = { askerId, askerName: asker.name, targetId, targetName: target.name, suspect, weapon, place };
+    io.to(code).emit('digitalQuestionAsked', room.activeQuery);
+
+    if (target.isBot) {
+      setTimeout(() => handleServerBotAnswer(code, target, room.activeQuery), 1200);
+    }
+  });
+
   socket.on('answerDigitalTriple', ({ roomCode, replyText, hasClue }) => {
     const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
@@ -323,77 +408,146 @@ io.on('connection', (socket) => {
     const q = room.activeQuery;
     const askerPlayer = room.players.find(p => p.playerId === q.askerId);
 
+    if (askerPlayer && askerPlayer.isBot && hasClue) {
+      const match = replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
+      if (match && room.assignments[askerPlayer.playerId]) {
+        room.assignments[askerPlayer.playerId].knownClues.push(match[0]);
+      }
+    }
+
     io.to(code).emit('digitalQuestionAnsweredPublic', {
-      askerName: q.askerName,
-      targetName: q.targetName,
-      suspect: q.suspect,
-      weapon: q.weapon,
-      place: q.place,
-      hasClue
+      askerName: q.askerName, targetName: q.targetName, suspect: q.suspect, weapon: q.weapon, place: q.place, hasClue
     });
 
     if (askerPlayer && askerPlayer.socketId) {
-      io.to(askerPlayer.socketId).emit('digitalSecretClue', {
-        targetName: q.targetName,
-        replyText
-      });
+      io.to(askerPlayer.socketId).emit('digitalSecretClue', { targetName: q.targetName, replyText });
     }
-
     room.activeQuery = null;
+    if (askerPlayer && askerPlayer.isBot) {
+      setTimeout(() => advanceServerTurn(code), 1500);
+    }
   });
-
   socket.on('nextTurn', ({ roomCode }) => {
-    const code = roomCode?.toUpperCase().trim();
-    const room = rooms[code];
-    if (!room) return;
-
-    room.activeQuery = null;
-    room.turnIndex++;
-    if (room.turnIndex >= room.players.length) {
-      room.turnIndex = 0;
-      room.round++;
-    }
-    io.to(code).emit('turnUpdated', {
-      turnIndex: room.turnIndex,
-      round: room.round
-    });
+    advanceServerTurn(roomCode?.toUpperCase().trim());
   });
 
   socket.on('submitIndividualAccusation', ({ roomCode, playerId, guess }) => {
     const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
     if (!room) return;
-
-    room.accusations[playerId] = guess;
-    const count = Object.keys(room.accusations).length;
-    io.to(code).emit('accusationProgress', { count, total: room.players.length });
-
-    if (count === room.players.length) {
-      const killerPlayer = room.players.find(p => p.playerId === room.killerPlayerId);
-      const winners = new Array();
-
-      room.players.forEach(p => {
-        if (p.playerId === room.killerPlayerId) return;
-        const g = room.accusations[p.playerId];
-        if (
-          g &&
-          g.suspect === room.solution.suspect &&
-          g.weapon === room.solution.weapon &&
-          g.place === room.solution.place
-        ) {
-          winners.push(p.name);
-        }
-      });
-
-      io.to(code).emit('gameOver', {
-        winners,
-        killerName: killerPlayer.name,
-        solution: room.solution,
-        victim: room.victim
-      });
-    }
+    registerAccusation(code, playerId, guess);
   });
 });
+
+function advanceServerTurn(code) {
+  const room = rooms[code];
+  if (!room) return;
+  room.activeQuery = null;
+  room.turnIndex++;
+  if (room.turnIndex >= room.players.length) {
+    room.turnIndex = 0;
+    room.round++;
+  }
+  io.to(code).emit('turnUpdated', { turnIndex: room.turnIndex, round: room.round });
+  if (room.round > room.maxRounds) {
+    room.players.filter(p => p.isBot).forEach(bot => {
+      const assign = room.assignments[bot.playerId];
+      const remS = room.lists.suspects.filter(s => !assign.knownClues.includes(`NO fue ${s}`));
+      const remW = room.lists.weapons.filter(w => !assign.knownClues.includes(`NO se usó: ${w}`));
+      const remP = room.lists.places.filter(pl => !assign.knownClues.includes(`NO ocurrió en: ${pl}`));
+      const guess = {
+        suspect: (remS.length ? remS : room.lists.suspects)[0],
+        weapon: (remW.length ? remW : room.lists.weapons)[0],
+        place: (remP.length ? remP : room.lists.places)[0]
+      };
+      registerAccusation(code, bot.playerId, guess);
+    });
+  } else {
+    processServerBotTurn(code);
+  }
+}
+
+function processServerBotTurn(code) {
+  const room = rooms[code];
+  if (!room || room.round > room.maxRounds) return;
+  const current = room.players[room.turnIndex];
+  if (!current || !current.isBot) return;
+
+  setTimeout(() => {
+    if (!rooms[code] || room.turnIndex !== room.players.indexOf(current)) return;
+    const targets = room.players.filter(p => p.playerId !== current.playerId);
+    const target = targets[Math.floor(Math.random() * targets.length)];
+    const assign = room.assignments[current.playerId];
+
+    const sPool = room.lists.suspects.filter(s => !assign.knownClues.includes(`NO fue ${s}`));
+    const wPool = room.lists.weapons.filter(w => !assign.knownClues.includes(`NO se usó: ${w}`));
+    const pPool = room.lists.places.filter(p => !assign.knownClues.includes(`NO ocurrió en: ${p}`));
+
+    const suspect = (sPool.length ? sPool : room.lists.suspects)[Math.floor(Math.random() * (sPool.length || room.lists.suspects.length))];
+    const weapon = (wPool.length ? wPool : room.lists.weapons)[Math.floor(Math.random() * (wPool.length || room.lists.weapons.length))];
+    const place = (pPool.length ? pPool : room.lists.places)[Math.floor(Math.random() * (pPool.length || room.lists.places.length))];
+
+    if (room.onlineType === 'digital') {
+      room.activeQuery = { askerId: current.playerId, askerName: current.name, targetId: target.playerId, targetName: target.name, suspect, weapon, place };
+      io.to(code).emit('digitalQuestionAsked', room.activeQuery);
+      if (target.isBot) setTimeout(() => handleServerBotAnswer(code, target, room.activeQuery), 1200);
+    } else {
+      setTimeout(() => advanceServerTurn(code), 2000);
+    }
+  }, 1500);
+}
+function handleServerBotAnswer(code, bot, q) {
+  const room = rooms[code];
+  if (!room || !room.activeQuery) return;
+  const assign = room.assignments[bot.playerId];
+  const asked = [`NO fue ${q.suspect}`, `NO se usó: ${q.weapon}`, `NO ocurrió en: ${q.place}`];
+  let replyText = "No puedo desmentir nada de tu teoría.", hasClue = false;
+
+  if (assign.role === 'INOCENTE') {
+    const match = assign.clues.filter(c => asked.includes(c));
+    if (match.length) { replyText = `Desmiento: ${match[0]}`; hasClue = true; }
+  } else {
+    const hits = [];
+    if (q.suspect === room.solution.suspect) hits.push(`NO fue ${q.suspect}`);
+    if (q.weapon === room.solution.weapon) hits.push(`NO se usó: ${q.weapon}`);
+    if (q.place === room.solution.place) hits.push(`NO ocurrió en: ${q.place}`);
+    if (hits.length) { replyText = `Desmiento: ${hits[0]}`; hasClue = true; }
+  }
+
+  const asker = room.players.find(p => p.playerId === q.askerId);
+  if (asker && asker.isBot && hasClue) {
+    const m = replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
+    if (m) room.assignments[asker.playerId].knownClues.push(m[0]);
+  }
+  io.to(code).emit('digitalQuestionAnsweredPublic', { askerName: q.askerName, targetName: q.targetName, suspect: q.suspect, weapon: q.weapon, place: q.place, hasClue });
+  if (asker && asker.socketId) io.to(asker.socketId).emit('digitalSecretClue', { targetName: q.targetName, replyText });
+  room.activeQuery = null;
+  if (asker && asker.isBot) setTimeout(() => advanceServerTurn(code), 1500);
+}
+
+function registerAccusation(code, playerId, guess) {
+  const room = rooms[code];
+  if (!room) return;
+  room.accusations[playerId] = guess;
+  const count = Object.keys(room.accusations).length;
+  io.to(code).emit('accusationProgress', { count, total: room.players.length });
+
+  if (count === room.players.length) {
+    const killerPlayer = room.players.find(p => p.playerId === room.killerPlayerId);
+    const winners = [];
+    room.players.forEach(p => {
+      if (p.playerId === room.killerPlayerId) return;
+      const g = room.accusations[p.playerId];
+      if (g && g.suspect === room.solution.suspect && g.weapon === room.solution.weapon && g.place === room.solution.place) {
+        winners.push(p.name);
+      }
+    });
+    io.to(code).emit('gameOver', { winners, killerName: killerPlayer.name, solution: room.solution, victim: room.victim });
+  }
+}
+
+
+  
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Servidor activo en puerto ${PORT}`));
