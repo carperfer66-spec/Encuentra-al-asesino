@@ -436,7 +436,6 @@ io.on('connection', (socket) => {
     if (!room) return;
     registerAccusation(code, playerId, guess);
   });
-});
 
 function advanceServerTurn(code) {
   const room = rooms[code];
