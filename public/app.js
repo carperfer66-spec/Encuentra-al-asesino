@@ -735,7 +735,7 @@ function toggleMyRole() {
   const card = document.getElementById('my-role-card');
 
   if (card.classList.contains('hidden')) {
-    if if (isLocal) {
+    if (isLocal) {
       const currentPlayer = localState.players[localState.turnIndex];
       card.innerHTML = renderRoleHTML({ ...currentPlayer, victim: localState.victim });
     }
@@ -745,7 +745,7 @@ function toggleMyRole() {
   } else {
     card.classList.add('hidden');
     btn.style.background = '#2f3542';
-    if if (isLocal) {
+    if (isLocal) {
       const currentPlayer = localState.players[localState.turnIndex];
       btn.innerText = `🕵️‍♂️ Ver Rol Secreto de ${currentPlayer.name}`;
     } else {
@@ -759,7 +759,7 @@ function setupNotesVisibility() {
   const wrapper = document.getElementById('notes-wrapper');
   const title = document.getElementById('notes-title');
 
-  if if (isLocal) {
+  if (isLocal) {
     const currentPlayer = localState.players[localState.turnIndex];
     toggleBtn.classList.remove('hidden');
     toggleBtn.innerText = `👁️ Ver Libreta Secreta de ${currentPlayer.name}`;
