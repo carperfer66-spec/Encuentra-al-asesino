@@ -351,13 +351,12 @@ function sendLocalDigitalQuestion() {
   localState.digitalQuery = { asker, target, suspect, weapon, place };
   if (target.isBot) {
     const res = getLocalBotAnswer(target, suspect, weapon, place);
-    localState.digitalQuery.replyText = res.replyText;
-    localState.digitalQuery.hasClue = res.hasClue;
-    return revealLocalDigitalAnswer();
+    return replyLocalDigital(res.replyText, res.hasClue);
   }
   document.getElementById('bot-log').innerHTML = `📱 <strong>Pasa el móvil a ${target.name}</strong>.<br>Solo <strong>${target.name}</strong> puede mirar ahora.`;
   document.getElementById('bot-controls').innerHTML = `<button onclick="revealLocalDigitalTarget()" style="background:#ffa502; color:#121212; font-weight:bold;">👁️ Soy ${target.name}, ver pregunta</button>`;
 }
+
 
 function revealLocalDigitalTarget() {
   playMysterySound('turn');
@@ -381,7 +380,7 @@ function revealLocalDigitalTarget() {
     options.map(opt => `<button class="secondary" style="margin-bottom:6px; font-size:0.88rem;" onclick="replyLocalDigital('${opt.text.replace(/'/g, "\\'")}', ${opt.hasClue})">${opt.text}</button>`).join('');
 }
 function replyLocalDigital(replyText, hasClue) {
-  const { asker, target } = localState.digitalQuery;
+  const { asker, target, suspect, weapon, place } = localState.digitalQuery;
   localState.digitalQuery.replyText = replyText;
   localState.digitalQuery.hasClue = hasClue;
   const isPublicLocal = localState.localType === 'digital_public';
@@ -402,7 +401,10 @@ function replyLocalDigital(replyText, hasClue) {
     document.getElementById('btn-toggle-role').classList.remove('hidden');
     setupRoleVisibility();
     setupNotesVisibility();
-    document.getElementById('bot-log').innerHTML = `📢 <strong>Respuesta pública de ${target.name} a ${asker.name}:</strong><br><span style="color:${hasClue ? '#2ed573' : '#ffa502'}; font-size:1.05rem;">"${replyText}"</span>`;
+    document.getElementById('bot-log').innerHTML = `
+      <strong>${asker.name}</strong> preguntó a <strong>${target.name}</strong> sobre <em>${suspect}, ${weapon}, ${place}</em>.<br>
+      📢 <strong>Respuesta pública:</strong> <span style="color:${hasClue ? '#2ed573' : '#ffa502'}; font-size:1.05rem;">"${replyText}"</span>
+    `;
     document.getElementById('bot-controls').innerHTML = `<button class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>`;
     return;
   }
