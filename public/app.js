@@ -130,7 +130,7 @@ function startLocalSetup() {
   }
 
   const playersList = rawNames.map(name => ({ name, isBot: false }));
-  const botNames = ["🤖 Bot Ana", "🤖 Bot Carlos", "🤖 Bot Elena"];
+  const botNames = ["🤖 Bot Ambrosio", "🤖 Bot Eustaquio", "🤖 Bot Palmiro"];
   let botIdx = 0;
   while (playersList.length < 4) {
     playersList.push({ name: botNames[botIdx++], isBot: true });
