@@ -1011,6 +1011,19 @@ function renderFinalResult(res) {
   `;
   showScreen('screen-result');
 }
+function resetToHome() {
+  sessionStorage.removeItem('coartada_room');
+  currentRoom = null;
+  myOnlineAssignment = null;
+  localState = {};
+  document.getElementById('btn-go-vote').classList.add('hidden');
+  document.getElementById('btn-next-turn').classList.remove('hidden');
+  document.getElementById('secret-clue-banner').classList.add('hidden');
+  showScreen('screen-home');
+}
 
+socket.on('connect_error', () => {
+  showToast('⏳ Conectando con el servidor de Render... espera unos segundos.');
+});
 
 
