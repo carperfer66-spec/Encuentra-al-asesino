@@ -222,7 +222,6 @@ function nextLocalPass() {
 }
 
 function startLocalBoard() {
-  isBotMode = false;
   localState.playerNotes = {};
   document.getElementById('my-role-card').innerHTML = `<p style="color:#aaa; font-size:0.9rem;">Modo 1 Móvil: Los roles están ocultos.</p>`;
   setupRoleVisibility();
