@@ -936,6 +936,8 @@ function openVotingScreen() {
 }
 
 function prepareLocalAccusationPass() {
+  if (!localState.localVotes) localState.localVotes = [];
+
   while (localState.accIndex < localState.players.length && localState.players[localState.accIndex].isBot) {
     const bot = localState.players[localState.accIndex];
     if (bot.role === 'INOCENTE') {
@@ -945,16 +947,31 @@ function prepareLocalAccusationPass() {
       const gS = (remS.length ? remS : localState.lists.suspects)[0];
       const gW = (remW.length ? remW : localState.lists.weapons)[0];
       const gP = (remP.length ? remP : localState.lists.places)[0];
-      if (gS === localState.solution.suspect && gW === localState.solution.weapon && gP === localState.solution.place) {
-        localState.localWinners.push(bot.name);
-      }
+      const isRight = gS === localState.solution.suspect && gW === localState.solution.weapon && gP === localState.solution.place;
+      if (isRight) localState.localWinners.push(bot.name);
+      localState.localVotes.push({ name: bot.name, isKiller: false, isRight, suspect: gS, weapon: gW, place: gP });
+    } else {
+      localState.localVotes.push({
+        name: bot.name,
+        isKiller: true,
+        isRight: false,
+        suspect: localState.lists.suspects[0],
+        weapon: localState.lists.weapons[0],
+        place: localState.lists.places[0]
+      });
     }
     localState.accIndex++;
   }
 
   if (localState.accIndex >= localState.players.length) {
     const killer = localState.players[localState.killerIndex];
-    return renderFinalResult({ winners: localState.localWinners, killerName: killer.name, solution: localState.solution, victim: localState.victim });
+    return renderFinalResult({
+      winners: localState.localWinners,
+      killerName: killer.name,
+      solution: localState.solution,
+      victim: localState.victim,
+      votesSummary: localState.localVotes
+    });
   }
 
   const player = localState.players[localState.accIndex];
@@ -971,11 +988,15 @@ function confirmAccusation() {
   };
 
   if (isLocal) {
+    if (!localState.localVotes) localState.localVotes = [];
     const player = localState.players[localState.accIndex];
+    const isKiller = localState.accIndex === localState.killerIndex;
     const isCorrect = guess.suspect === localState.solution.suspect && guess.weapon === localState.solution.weapon && guess.place === localState.solution.place;
-    if (isCorrect && localState.accIndex !== localState.killerIndex) {
+    const isRight = isCorrect && !isKiller;
+    if (isRight) {
       localState.localWinners.push(player.name);
     }
+    localState.localVotes.push({ name: player.name, isKiller, isRight, suspect: guess.suspect, weapon: guess.weapon, place: guess.place });
     localState.accIndex++;
     prepareLocalAccusationPass();
   } else {
@@ -984,10 +1005,7 @@ function confirmAccusation() {
     socket.emit('submitIndividualAccusation', { roomCode: currentRoom?.code, playerId: myPlayerId, guess });
   }
 }
-
-
 function renderFinalResult(res) {
- sessionStorage.removeItem('coartada_room');
   playMysterySound('reveal');
   const title = document.getElementById('result-title');
   const winnersBox = document.getElementById('result-winners-box');
@@ -1009,8 +1027,36 @@ function renderFinalResult(res) {
     <li>Arma utilizada: <strong>${res.solution.weapon}</strong></li>
     <li>Lugar del crimen: <strong>${res.solution.place}</strong></li>
   `;
+
+  const votesBox = document.getElementById('result-votes-box');
+  const votesList = document.getElementById('result-votes-list');
+  if (res.votesSummary && res.votesSummary.length > 0) {
+    votesList.innerHTML = res.votesSummary.map(v => {
+      const icon = v.isKiller ? '🤫 (Cómplice)' : (v.isRight ? '✅' : '❌');
+      return `<li><strong>${v.name}</strong> ${icon}: ${v.suspect}, ${v.weapon}, ${v.place}</li>`;
+    }).join('');
+    votesBox.classList.remove('hidden');
+  } else {
+    votesBox.classList.add('hidden');
+  }
+
+  const playAgainBtn = document.getElementById('btn-play-again-online');
+  if (!isLocal && currentRoom && res.hostPlayerId === myPlayerId) {
+    playAgainBtn.classList.remove('hidden');
+  } else {
+    playAgainBtn.classList.add('hidden');
+  }
+
   showScreen('screen-result');
 }
+
+function requestPlayAgainOnline() {
+  if (!currentRoom || !currentRoom.code) return;
+  document.getElementById('btn-go-vote').classList.add('hidden');
+  document.getElementById('secret-clue-banner').classList.add('hidden');
+  socket.emit('playAgainOnline', { roomCode: currentRoom.code });
+}
+
 function resetToHome() {
   sessionStorage.removeItem('coartada_room');
   currentRoom = null;
@@ -1019,11 +1065,15 @@ function resetToHome() {
   document.getElementById('btn-go-vote').classList.add('hidden');
   document.getElementById('btn-next-turn').classList.remove('hidden');
   document.getElementById('secret-clue-banner').classList.add('hidden');
+  document.getElementById('btn-play-again-online').classList.add('hidden');
   showScreen('screen-home');
 }
 
 socket.on('connect_error', () => {
   showToast('⏳ Conectando con el servidor de Render... espera unos segundos.');
 });
+
+
+
 
 
