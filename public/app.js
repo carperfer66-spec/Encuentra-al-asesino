@@ -831,24 +831,42 @@ function toggleLocalNotes() {
 }
 function saveCurrentLocalNotes(playerId) {
   if (!localState.playerNotes) localState.playerNotes = {};
-  const rows = document.querySelectorAll('#notes-container .note-row');
-  const saved = new Array();
+  const rows = document.querySelectorAll('#notes-container .grid-note-row');
+  const saved = [];
   rows.forEach(row => {
-    const checked = row.querySelector('input[type="checkbox"]').checked;
-    const suspectMarked = row.dataset.suspect === 'true';
-    const who = row.querySelector('select').value;
-    saved.push({ checked, suspectMarked, who });
+    const crossed = row.dataset.crossed === 'true';
+    const cells = [];
+    row.querySelectorAll('.grid-cell').forEach(cell => {
+      cells.push(parseInt(cell.dataset.state || '0', 10));
+    });
+    saved.push({ crossed, cells });
   });
   localState.playerNotes[playerId] = saved;
 }
 
-function toggleSuspectMark(btn) {
-  const row = btn.closest('.note-row');
-  const isSuspect = row.dataset.suspect === 'true';
-  row.dataset.suspect = (!isSuspect).toString();
-  btn.style.background = !isSuspect ? '#ffa502' : '#2f3542';
-  btn.style.color = !isSuspect ? '#121212' : '#fff';
-  row.style.borderColor = !isSuspect ? '#ffa502' : 'transparent';
+function toggleGridRowCross(el) {
+  const row = el.closest('.grid-note-row');
+  const isCrossed = row.dataset.crossed === 'true';
+  row.dataset.crossed = (!isCrossed).toString();
+  el.style.textDecoration = !isCrossed ? 'line-through' : 'none';
+  el.style.opacity = !isCrossed ? '0.45' : '1';
+}
+
+function cycleGridCell(btn) {
+  const states = [
+    { icon: '·', bg: '#1e272e', color: '#57606f', border: '#2f3542' },
+    { icon: '❌', bg: 'rgba(255, 71, 87, 0.22)', color: '#ff6b81', border: '#ff4757' },
+    { icon: '✅', bg: 'rgba(46, 213, 115, 0.22)', color: '#7bed9f', border: '#2ed573' },
+    { icon: '🔍', bg: 'rgba(255, 165, 2, 0.25)', color: '#ffa502', border: '#ffa502' }
+  ];
+  let current = parseInt(btn.dataset.state || '0', 10);
+  current = (current + 1) % states.length;
+  btn.dataset.state = current.toString();
+  const st = states[current];
+  btn.innerText = st.icon;
+  btn.style.background = st.bg;
+  btn.style.color = st.color;
+  btn.style.borderColor = st.border;
 }
 
 function renderNotes(lists, localPlayerId = null) {
@@ -863,37 +881,76 @@ function renderNotes(lists, localPlayerId = null) {
     ? localState.playerNotes[localPlayerId]
     : [];
 
+  const states = [
+    { icon: '·', bg: '#1e272e', color: '#57606f', border: '#2f3542' },
+    { icon: '❌', bg: 'rgba(255, 71, 87, 0.22)', color: '#ff6b81', border: '#ff4757' },
+    { icon: '✅', bg: 'rgba(46, 213, 115, 0.22)', color: '#7bed9f', border: '#2ed573' },
+    { icon: '🔍', bg: 'rgba(255, 165, 2, 0.25)', color: '#ffa502', border: '#ffa502' }
+  ];
+
+  const shortName = (name) => name.replace(/^🤖\s*Bot\s*/i, '').substring(0, 5);
+
+  const headerCols = playerNames.map(name => `
+    <div style="width: 34px; text-align: center; font-size: 0.72rem; color: #a4b0be; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${name}">
+      ${shortName(name)}
+    </div>
+  `).join('');
+
   let rowIndex = 0;
 
-
   const buildSection = (title, items) => `
-    <div style="margin-top: 10px; margin-bottom: 5px; font-weight: bold; color: #ff4757; font-size: 0.9rem;">${title}</div>
+    <div style="margin-top: 12px; margin-bottom: 4px; font-weight: bold; color: #ff4757; font-size: 0.88rem;">${title}</div>
     ${items.map(item => {
-      const state = savedData[rowIndex] || { checked: false, suspectMarked: false, who: "" };
+      const rowState = savedData[rowIndex] || { crossed: false, cells: [] };
       rowIndex++;
-      const playerOptions = `<option value="">-- ¿Quién? --</option>` +
-        playerNames.map(name => `<option value="${name}" ${state.who === name ? 'selected' : ''}>🗣️ ${name}</option>`).join('');
+
+      const cellsHTML = playerNames.map((_, pIdx) => {
+        const stIdx = rowState.cells && typeof rowState.cells[pIdx] === 'number' ? rowState.cells[pIdx] : 0;
+        const st = states[stIdx] || states[0];
+        return `
+          <button type="button" class="grid-cell" data-state="${stIdx}" onclick="cycleGridCell(this)"
+            style="width: 34px; height: 30px; padding: 0; margin: 0; font-size: 0.82rem; border-radius: 6px; border: 1px solid ${st.border}; background: ${st.bg}; color: ${st.color}; display: flex; align-items: center; justify-content: center;">
+            ${st.icon}
+          </button>
+        `;
+      }).join('');
 
       return `
-        <div class="note-row" data-suspect="${state.suspectMarked}" style="display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-bottom: 6px; background: #1e272e; padding: 6px 8px; border-radius: 6px; border: 1px solid ${state.suspectMarked ? '#ffa502' : 'transparent'};">
-          <label style="display: flex; align-items: center; margin: 0; flex: 1; font-size: 0.88rem; cursor: pointer; text-decoration: ${state.checked ? 'line-through' : 'none'}; opacity: ${state.checked ? '0.5' : '1'};">
-            <input type="checkbox" ${state.checked ? 'checked' : ''} style="width: auto; margin-right: 6px;" onchange="this.parentElement.style.textDecoration = this.checked ? 'line-through' : 'none'; this.parentElement.style.opacity = this.checked ? '0.5' : '1';">
-            <span>${item}</span>
-          </label>
-          <button type="button" onclick="toggleSuspectMark(this)" title="Marcar como sospecha clave" style="width: auto; padding: 4px 7px; margin: 0; font-size: 0.8rem; background: ${state.suspectMarked ? '#ffa502' : '#2f3542'}; color: ${state.suspectMarked ? '#121212' : '#fff'};">🔍</button>
-          <select style="width: auto; max-width: 115px; padding: 4px; font-size: 0.78rem; margin: 0; background: #121212; color: #f1f2f6; border: 1px solid #444; border-radius: 4px;">
-            ${playerOptions}
-          </select>
+        <div class="grid-note-row" data-crossed="${rowState.crossed}" style="display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 5px; background: #161a22; padding: 5px 6px; border-radius: 6px;">
+          <div onclick="toggleGridRowCross(this)" style="flex: 1; min-width: 95px; font-size: 0.84rem; cursor: pointer; text-decoration: ${rowState.crossed ? 'line-through' : 'none'}; opacity: ${rowState.crossed ? '0.45' : '1'}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="Toca para tachar">
+            ${item}
+          </div>
+          <div style="display: flex; gap: 3px; flex-shrink: 0;">
+            ${cellsHTML}
+          </div>
         </div>
       `;
     }).join('')}
   `;
 
-  document.getElementById('notes-container').innerHTML =
-    buildSection('👤 SOSPECHOSOS', lists.suspects) +
-    buildSection('🔪 ARMAS', lists.weapons) +
-    buildSection('🏠 LUGARES', lists.places);
+  const legend = `
+    <div style="display:flex; justify-content:space-between; align-items:center; background:#13151b; padding:6px 8px; border-radius:6px; margin-bottom:8px; font-size:0.74rem; color:#a4b0be;">
+      <span>Toca nombre: <s>Tachar</s></span>
+      <span>Casilla: ❌ No · ✅ Sí · 🔍 Ojo</span>
+    </div>
+    <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 6px; margin-bottom: 2px;">
+      <div style="flex: 1; font-size: 0.72rem; color: #747d8c;">ELEMENTO</div>
+      <div style="display: flex; gap: 3px;">${headerCols}</div>
+    </div>
+  `;
+
+  document.getElementById('notes-container').innerHTML = `
+    <div style="overflow-x: auto;">
+      <div style="min-width: ${115 + playerNames.length * 37}px;">
+        ${legend}
+        ${buildSection('👤 SOSPECHOSOS', lists.suspects)}
+        ${buildSection('🔪 ARMAS', lists.weapons)}
+        ${buildSection('🏠 LUGARES', lists.places)}
+      </div>
+    </div>
+  `;
 }
+
 
 function advanceTurn() {
   if (isLocal) {
