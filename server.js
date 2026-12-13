@@ -335,26 +335,41 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('answerDigitalTriple', ({ roomCode, replyText, hasClue }) => {
+    socket.on('answerDigitalTriple', ({ roomCode, replyText, hasClue }) => {
     const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
     if (!room || !room.activeQuery) return;
 
     const q = room.activeQuery;
     const askerPlayer = room.players.find(p => p.playerId === q.askerId);
+    const isPublic = room.onlineType === 'digital_public';
 
-    if (askerPlayer && askerPlayer.isBot && hasClue) {
+    if (hasClue) {
       const match = replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
-      if (match && room.assignments[askerPlayer.playerId]) {
-        room.assignments[askerPlayer.playerId].knownClues.push(match[0]);
+      if (match) {
+        if (isPublic) {
+          room.players.forEach(p => {
+            if (p.isBot && room.assignments[p.playerId]) {
+              room.assignments[p.playerId].knownClues.push(match[0]);
+            }
+          });
+        } else if (askerPlayer && askerPlayer.isBot && room.assignments[askerPlayer.playerId]) {
+          room.assignments[askerPlayer.playerId].knownClues.push(match[0]);
+        }
       }
     }
 
     io.to(code).emit('digitalQuestionAnsweredPublic', {
-      askerName: q.askerName, targetName: q.targetName, suspect: q.suspect, weapon: q.weapon, place: q.place, hasClue
+      askerName: q.askerName,
+      targetName: q.targetName,
+      suspect: q.suspect,
+      weapon: q.weapon,
+      place: q.place,
+      hasClue,
+      replyText: isPublic ? replyText : null
     });
 
-    if (askerPlayer && askerPlayer.socketId) {
+    if (!isPublic && askerPlayer && askerPlayer.socketId) {
       io.to(askerPlayer.socketId).emit('digitalSecretClue', { targetName: q.targetName, replyText });
     }
     room.activeQuery = null;
@@ -378,6 +393,7 @@ io.on('connection', (socket) => {
     resetRoomToLobby(roomCode?.toUpperCase().trim());
   });
 });
+
 function advanceServerTurn(code) {
   const room = rooms[code];
   if (!room) return;
@@ -426,7 +442,7 @@ function processServerBotTurn(code) {
     const weapon = (wPool.length ? wPool : room.lists.weapons)[Math.floor(Math.random() * (wPool.length || room.lists.weapons.length))];
     const place = (pPool.length ? pPool : room.lists.places)[Math.floor(Math.random() * (pPool.length || room.lists.places.length))];
 
-    if (room.onlineType === 'digital') {
+    if (room.onlineType === 'digital' || room.onlineType === 'digital_public') {
       room.activeQuery = { askerId: current.playerId, askerName: current.name, targetId: target.playerId, targetName: target.name, suspect, weapon, place };
       io.to(code).emit('digitalQuestionAsked', room.activeQuery);
       if (target.isBot) setTimeout(() => handleServerBotAnswer(code, target, room.activeQuery), 1200);
@@ -455,15 +471,34 @@ function handleServerBotAnswer(code, bot, q) {
   }
 
   const asker = room.players.find(p => p.playerId === q.askerId);
-  if (asker && asker.isBot && hasClue) {
+  const isPublic = room.onlineType === 'digital_public';
+  if (hasClue) {
     const m = replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
-    if (m) room.assignments[asker.playerId].knownClues.push(m[0]);
+    if (m) {
+      if (isPublic) {
+        room.players.forEach(p => {
+          if (p.isBot && room.assignments[p.playerId]) room.assignments[p.playerId].knownClues.push(m[0]);
+        });
+      } else if (asker && asker.isBot) {
+        room.assignments[asker.playerId].knownClues.push(m[0]);
+      }
+    }
   }
-  io.to(code).emit('digitalQuestionAnsweredPublic', { askerName: q.askerName, targetName: q.targetName, suspect: q.suspect, weapon: q.weapon, place: q.place, hasClue });
-  if (asker && asker.socketId) io.to(asker.socketId).emit('digitalSecretClue', { targetName: q.targetName, replyText });
+
+  io.to(code).emit('digitalQuestionAnsweredPublic', {
+    askerName: q.askerName,
+    targetName: q.targetName,
+    suspect: q.suspect,
+    weapon: q.weapon,
+    place: q.place,
+    hasClue,
+    replyText: isPublic ? replyText : null
+  });
+  if (!isPublic && asker && asker.socketId) io.to(asker.socketId).emit('digitalSecretClue', { targetName: q.targetName, replyText });
   room.activeQuery = null;
   if (asker && asker.isBot) setTimeout(() => advanceServerTurn(code), 1500);
 }
+
 
 function registerAccusation(code, playerId, guess) {
   const room = rooms[code];
