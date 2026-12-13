@@ -242,6 +242,7 @@ function startLocalBoard() {
   showScreen('screen-game');
 }
 
+
 function getLocalBotAnswer(bot, suspect, weapon, place) {
   const asked = [`NO fue ${suspect}`, `NO se usó: ${weapon}`, `NO ocurrió en: ${place}`];
   if (bot.role === 'INOCENTE') {
@@ -304,11 +305,16 @@ function renderLocalDigitalTurn() {
         ? `<strong>${current.name}</strong> pregunta a <strong>${target.name}</strong> sobre <em>${suspect}, ${weapon}, ${place}</em>.<br>📢 <span style="color:${res.hasClue ? '#2ed573' : '#ffa502'};">"${res.replyText}"</span>`
         : `<strong>${current.name}</strong> pregunta en secreto a <strong>${target.name}</strong>.<br>${res.hasClue ? '🤫 Le ha mostrado una pista.' : '🤷‍♂️ No pudo desmentir nada.'}`;
       controls.innerHTML = `<button class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>`;
-    } else {
-
-      log.innerHTML = `📱 <strong>Pasa el móvil a ${target.name}</strong> para responder a <strong>${current.name}</strong>.`;
-      controls.innerHTML = `<button onclick="revealLocalDigitalTarget()" style="background:#ffa502; color:#121212; font-weight:bold;">👁️ Soy ${target.name}, ver pregunta</button>`;
+       } else {
+      const humanCount = localState.players.filter(p => !p.isBot).length;
+      if (humanCount === 1) {
+        revealLocalDigitalTarget();
+      } else {
+        log.innerHTML = `📱 <strong>Pasa el móvil a ${target.name}</strong> para responder a <strong>${current.name}</strong>.`;
+        controls.innerHTML = `<button onclick="revealLocalDigitalTarget()" style="background:#ffa502; color:#121212; font-weight:bold;">👁️ Soy ${target.name}, ver pregunta</button>`;
+      }
     }
+
     return;
   }
 
@@ -969,7 +975,8 @@ function advanceTurn() {
     playMysterySound('turn');
     setupRoleVisibility();
     setupNotesVisibility();
-    if (localState.localType === 'digital') {
+    if (localState.localType === 'digital' || localState.localType === 'digital_public') {
+
       renderLocalDigitalTurn();
     } else {
       updateTurnUI(localState.players, localState.turnIndex, localState.round, localState.maxRounds);
