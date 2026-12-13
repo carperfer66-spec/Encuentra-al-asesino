@@ -235,7 +235,7 @@ io.on('connection', (socket) => {
     if (!room) return socket.emit('errorMsg', 'Sala no encontrada. Recarga la página.');
     if (room.players.length < 1) return socket.emit('errorMsg', 'Se necesita al menos 1 jugador.');
 
-    const botNames = ["🤖 Bot Ana", "🤖 Bot Carlos", "🤖 Bot Elena"];
+    const botNames = ["🤖 Bot Ambrosio", "🤖 Bot Eustaquio", "🤖 Bot Palmiro"];
     let botIdx = 0;
     while (room.players.length < 4) {
       room.players.push({
