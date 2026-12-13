@@ -116,7 +116,7 @@ app.get('/sw.js', (req, res) => {
   res.type('application/javascript').send(`
     self.addEventListener('install', (e) => self.skipWaiting());
     self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
-    self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request)));
+    self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request).catch(() => new Response(''))));
   `);
 });
 
@@ -143,6 +143,7 @@ io.on('connection', (socket) => {
       }
     }
   });
+
   socket.on('reconnectGame', ({ roomCode, playerId }) => {
     const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
@@ -228,7 +229,7 @@ io.on('connection', (socket) => {
     }
   });
 
-   socket.on('startGame', ({ roomCode }) => {
+  socket.on('startGame', ({ roomCode }) => {
     const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
     if (!room) return socket.emit('errorMsg', 'Sala no encontrada. Recarga la página.');
@@ -267,11 +268,13 @@ io.on('connection', (socket) => {
     const weapons = [...sourceData.armas].slice(0, listSize);
     const places = [...sourceData.lugares].slice(0, listSize);
     room.lists = { suspects: [...suspects], weapons: [...weapons], places: [...places] };
+
     room.solution = {
       suspect: suspects.splice(Math.floor(Math.random() * suspects.length), 1)[0],
       weapon: weapons.splice(Math.floor(Math.random() * weapons.length), 1)[0],
       place: places.splice(Math.floor(Math.random() * places.length), 1)[0]
     };
+
     let clues = [
       ...suspects.map(s => `NO fue ${s}`),
       ...weapons.map(w => `NO se usó: ${w}`),
@@ -315,68 +318,6 @@ io.on('connection', (socket) => {
     });
     processServerBotTurn(code);
   });
-
-
-    room.solution = {
-      suspect: suspects.splice(Math.floor(Math.random() * suspects.length), 1)[0],
-      weapon: weapons.splice(Math.floor(Math.random() * weapons.length), 1)[0],
-      place: places.splice(Math.floor(Math.random() * places.length), 1)[0]
-    };
-
-    let clues = [
-      ...suspects.map(s => `NO fue ${s}`),
-      ...weapons.map(w => `NO se usó: ${w}`),
-      ...places.map(p => `NO ocurrió en: ${p}`)
-    ].sort(() => Math.random() - 0.5);
-
-    const killerIndex = Math.floor(Math.random() * count);
-    room.killerPlayerId = room.players[killerIndex].playerId;
-    const maxRounds = count <= 6 ? 3 : 2;
-
-    const assignments = {};
-    room.players.forEach((player, idx) => {
-      if (idx === killerIndex) {
-        assignments[player.playerId] = {
-          role: 'ASESINO',
-          solution: room.solution
-        };
-      } else {
-        const innocentsCount = count - 1;
-        const innocentPos = idx < killerIndex ? idx : idx - 1;
-        const myClues = clues.filter((_, cIdx) => cIdx % innocentsCount === innocentPos);
-        assignments[player.playerId] = {
-          role: 'INOCENTE',
-          clues: myClues
-        };
-      }
-    });
-    room.assignments = assignments;
-    room.maxRounds = maxRounds;
-
-    io.to(code).emit('gameStarted', {
-      victim: room.victim,
-      onlineType: room.onlineType,
-      allLists: room.lists,
-      players: room.players,
-      maxRounds,
-      turnIndex: 0,
-      round: 1,
-      assignments
-    });
- 
-  socket.on('askDigitalTriple', ({ roomCode, askerId, targetId, suspect, weapon, place }) => {
-    const code = roomCode?.toUpperCase().trim();
-    const room = rooms[code];
-    if (!room) return;
-
-    const asker = room.players.find(p => p.playerId === askerId);
-    const target = room.players.find(p => p.playerId === targetId);
-    if (!asker || !target) return;
-
-    room.activeQuery = { askerId, askerName: asker.name, targetId, targetName: target.name, suspect, weapon, place };
-    io.to(code).emit('digitalQuestionAsked', room.activeQuery);
-  });
-
   socket.on('askDigitalTriple', ({ roomCode, askerId, targetId, suspect, weapon, place }) => {
     const code = roomCode?.toUpperCase().trim();
     const room = rooms[code];
@@ -421,6 +362,7 @@ io.on('connection', (socket) => {
       setTimeout(() => advanceServerTurn(code), 1500);
     }
   });
+
   socket.on('nextTurn', ({ roomCode }) => {
     advanceServerTurn(roomCode?.toUpperCase().trim());
   });
@@ -431,7 +373,8 @@ io.on('connection', (socket) => {
     if (!room) return;
     registerAccusation(code, playerId, guess);
   });
-  });
+});
+
 function advanceServerTurn(code) {
   const room = rooms[code];
   if (!room) return;
@@ -489,6 +432,7 @@ function processServerBotTurn(code) {
     }
   }, 1500);
 }
+
 function handleServerBotAnswer(code, bot, q) {
   const room = rooms[code];
   if (!room || !room.activeQuery) return;
@@ -538,6 +482,6 @@ function registerAccusation(code, playerId, guess) {
     io.to(code).emit('gameOver', { winners, killerName: killerPlayer.name, solution: room.solution, victim: room.victim });
   }
 }
- 
+
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Servidor activo en puerto ${PORT}`));
