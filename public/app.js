@@ -227,8 +227,9 @@ function startLocalBoard() {
   setupRoleVisibility();
   setupNotesVisibility();
 
-  if (localState.localType === 'digital') {
-    document.getElementById('game-mode-tag').innerText = '📱 1 Móvil: Interrogatorio Digital';
+  const isDigitalLocal = localState.localType === 'digital' || localState.localType === 'digital_public';
+  if (isDigitalLocal) {
+    document.getElementById('game-mode-tag').innerText = localState.localType === 'digital_public' ? '📢 1 Móvil: Digital Público' : '📱 1 Móvil: Digital Secreto';
     document.getElementById('bot-arena').classList.remove('hidden');
     document.getElementById('btn-next-turn').classList.add('hidden');
     renderLocalDigitalTurn();
@@ -240,6 +241,7 @@ function startLocalBoard() {
   }
   showScreen('screen-game');
 }
+
 function getLocalBotAnswer(bot, suspect, weapon, place) {
   const asked = [`NO fue ${suspect}`, `NO se usó: ${weapon}`, `NO ocurrió en: ${place}`];
   if (bot.role === 'INOCENTE') {
@@ -285,15 +287,25 @@ function renderLocalDigitalTurn() {
     const place = (pPool.length ? pPool : localState.lists.places)[Math.floor(Math.random() * (pPool.length || localState.lists.places.length))];
 
     localState.digitalQuery = { asker: current, target, suspect, weapon, place };
-    if (target.isBot) {
+       if (target.isBot) {
       const res = getLocalBotAnswer(target, suspect, weapon, place);
-      if (res.hasClue && current.role === 'INOCENTE') {
+      const isPublicLocal = localState.localType === 'digital_public';
+      if (res.hasClue) {
         const m = res.replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
-        if (m) current.knownClues.push(m[0]);
+        if (m) {
+          if (isPublicLocal) {
+            localState.players.forEach(p => { if (p.role === 'INOCENTE') p.knownClues.push(m[0]); });
+          } else if (current.role === 'INOCENTE') {
+            current.knownClues.push(m[0]);
+          }
+        }
       }
-      log.innerHTML = `<strong>${current.name}</strong> pregunta en secreto a <strong>${target.name}</strong>.<br>${res.hasClue ? '🤫 Le ha mostrado una pista.' : '🤷‍♂️ No pudo desmentir nada.'}`;
+      log.innerHTML = isPublicLocal
+        ? `<strong>${current.name}</strong> pregunta a <strong>${target.name}</strong> sobre <em>${suspect}, ${weapon}, ${place}</em>.<br>📢 <span style="color:${res.hasClue ? '#2ed573' : '#ffa502'};">"${res.replyText}"</span>`
+        : `<strong>${current.name}</strong> pregunta en secreto a <strong>${target.name}</strong>.<br>${res.hasClue ? '🤫 Le ha mostrado una pista.' : '🤷‍♂️ No pudo desmentir nada.'}`;
       controls.innerHTML = `<button class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>`;
     } else {
+
       log.innerHTML = `📱 <strong>Pasa el móvil a ${target.name}</strong> para responder a <strong>${current.name}</strong>.`;
       controls.innerHTML = `<button onclick="revealLocalDigitalTarget()" style="background:#ffa502; color:#121212; font-weight:bold;">👁️ Soy ${target.name}, ver pregunta</button>`;
     }
@@ -369,14 +381,33 @@ function revealLocalDigitalTarget() {
     options.map(opt => `<button class="secondary" style="margin-bottom:6px; font-size:0.88rem;" onclick="replyLocalDigital('${opt.text.replace(/'/g, "\\'")}', ${opt.hasClue})">${opt.text}</button>`).join('');
 }
 function replyLocalDigital(replyText, hasClue) {
-  const { asker } = localState.digitalQuery;
+  const { asker, target } = localState.digitalQuery;
   localState.digitalQuery.replyText = replyText;
   localState.digitalQuery.hasClue = hasClue;
-  if (asker.isBot) {
-    if (hasClue && asker.role === 'INOCENTE') {
-      const m = replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
-      if (m) asker.knownClues.push(m[0]);
+  const isPublicLocal = localState.localType === 'digital_public';
+
+  if (hasClue) {
+    const m = replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
+    if (m) {
+      if (isPublicLocal) {
+        localState.players.forEach(p => { if (p.role === 'INOCENTE') p.knownClues.push(m[0]); });
+      } else if (asker.isBot && asker.role === 'INOCENTE') {
+        asker.knownClues.push(m[0]);
+      }
     }
+  }
+
+  if (isPublicLocal) {
+    playMysterySound('clue');
+    document.getElementById('btn-toggle-role').classList.remove('hidden');
+    setupRoleVisibility();
+    setupNotesVisibility();
+    document.getElementById('bot-log').innerHTML = `📢 <strong>Respuesta pública de ${target.name} a ${asker.name}:</strong><br><span style="color:${hasClue ? '#2ed573' : '#ffa502'}; font-size:1.05rem;">"${replyText}"</span>`;
+    document.getElementById('bot-controls').innerHTML = `<button class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>`;
+    return;
+  }
+
+  if (asker.isBot) {
     document.getElementById('bot-log').innerHTML = `🔒 Respuesta entregada a <strong>${asker.name}</strong>.`;
     document.getElementById('bot-controls').innerHTML = `<button class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>`;
     return;
@@ -384,6 +415,7 @@ function replyLocalDigital(replyText, hasClue) {
   document.getElementById('bot-log').innerHTML = `🔒 Respuesta registrada.<br>📱 <strong>Devuelve el móvil a ${asker.name}</strong>.`;
   document.getElementById('bot-controls').innerHTML = `<button class="success" onclick="revealLocalDigitalAnswer()">👁️ Soy ${asker.name}, ver respuesta</button>`;
 }
+
 
 function revealLocalDigitalAnswer() {
   playMysterySound('clue');
@@ -451,7 +483,8 @@ function updateLobby(room) {
   document.getElementById('lobby-victim').innerText = room.victim;
   const modeBadge = document.getElementById('lobby-mode-badge');
   if (modeBadge) {
-    modeBadge.innerText = room.onlineType === 'digital' ? '🕵️‍♂️ Digital' : '🗣️ A viva voz';
+   modeBadge.innerText = room.onlineType === 'digital_public' ? '📢 Digital Público' : (room.onlineType === 'digital' ? '🕵️‍♂️ Digital Secreto' : '🗣️ A viva voz');
+ 
   }
   document.getElementById('lobby-players').innerHTML = room.players.map(p => `<li>${p.name}</li>`).join('');
 }
@@ -482,7 +515,8 @@ socket.on('gameStarted', (data) => {
   setupNotesVisibility();
   renderNotes(data.allLists);
 
-  const isDigital = currentRoom.onlineType === 'digital';
+ const isDigital = currentRoom.onlineType === 'digital' || currentRoom.onlineType === 'digital_public';
+
   document.getElementById('game-mode-tag').innerText = isDigital ? '🌐 Online: Interrogatorio Digital' : '🌐 Online: A viva voz';
   document.getElementById('secret-clue-banner').classList.add('hidden');
 
@@ -502,7 +536,8 @@ socket.on('gameStarted', (data) => {
 socket.on('turnUpdated', ({ turnIndex, round }) => {
   if (!currentRoom || !currentRoom.players) return;
   playMysterySound('turn');
-  if (currentRoom.onlineType === 'digital') {
+ if (currentRoom.onlineType === 'digital' || currentRoom.onlineType === 'digital_public') {
+
     renderOnlineDigitalTurn(currentRoom.players, turnIndex, round, currentRoom.maxRounds);
   } else {
     updateTurnUI(currentRoom.players, turnIndex, round, currentRoom.maxRounds);
@@ -609,9 +644,13 @@ socket.on('digitalQuestionAnsweredPublic', (res) => {
   const controls = document.getElementById('bot-controls');
   controls.innerHTML = '';
 
-  const statusText = res.hasClue
-    ? `🤫 <strong>${res.targetName}</strong> le ha mostrado una pista en secreto a <strong>${res.askerName}</strong>.`
-    : `🤷‍♂️ <strong>${res.targetName}</strong> dice que no puede desmentir nada.`;
+  if (res.replyText) playMysterySound('clue');
+
+  const statusText = res.replyText
+    ? `📢 <strong>${res.targetName}</strong> responde a todos: <span style="color:${res.hasClue ? '#2ed573' : '#ffa502'};">"${res.replyText}"</span>`
+    : (res.hasClue
+        ? `🤫 <strong>${res.targetName}</strong> le ha mostrado una pista en secreto a <strong>${res.askerName}</strong>.`
+        : `🤷‍♂️ <strong>${res.targetName}</strong> dice que no puede desmentir nada.`);
 
   log.innerHTML = `
     <strong>${res.askerName}</strong> preguntó a <strong>${res.targetName}</strong> sobre <em>${res.suspect}, ${res.weapon}, ${res.place}</em>.<br>
@@ -623,6 +662,7 @@ socket.on('digitalQuestionAnsweredPublic', (res) => {
     controls.innerHTML = `<button class="secondary" onclick="advanceTurn()">Siguiente Turno ➡️</button>`;
   }
 });
+
 
 socket.on('digitalSecretClue', ({ targetName, replyText }) => {
   playMysterySound('clue');
@@ -658,7 +698,8 @@ socket.on('gameReconnected', ({ room, assignment, hasVoted, accCount }) => {
   setupNotesVisibility();
   renderNotes(room.lists);
 
-  const isDigital = room.onlineType === 'digital';
+  const isDigital = room.onlineType === 'digital' || room.onlineType === 'digital_public';
+
   document.getElementById('game-mode-tag').innerText = isDigital ? '🌐 Online: Interrogatorio Digital' : '🌐 Online: A viva voz';
 
   if (room.round > room.maxRounds) {
