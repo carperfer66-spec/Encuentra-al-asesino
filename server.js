@@ -373,8 +373,11 @@ io.on('connection', (socket) => {
     if (!room) return;
     registerAccusation(code, playerId, guess);
   });
-});
 
+  socket.on('playAgainOnline', ({ roomCode }) => {
+    resetRoomToLobby(roomCode?.toUpperCase().trim());
+  });
+});
 function advanceServerTurn(code) {
   const room = rooms[code];
   if (!room) return;
@@ -472,16 +475,49 @@ function registerAccusation(code, playerId, guess) {
   if (count === room.players.length) {
     const killerPlayer = room.players.find(p => p.playerId === room.killerPlayerId);
     const winners = [];
+    const votesSummary = [];
+
     room.players.forEach(p => {
-      if (p.playerId === room.killerPlayerId) return;
       const g = room.accusations[p.playerId];
-      if (g && g.suspect === room.solution.suspect && g.weapon === room.solution.weapon && g.place === room.solution.place) {
-        winners.push(p.name);
-      }
+      if (!g) return;
+      const isKiller = p.playerId === room.killerPlayerId;
+      const isRight = !isKiller && g.suspect === room.solution.suspect && g.weapon === room.solution.weapon && g.place === room.solution.place;
+      if (isRight) winners.push(p.name);
+
+      votesSummary.push({
+        name: p.name,
+        isKiller,
+        isRight,
+        suspect: g.suspect,
+        weapon: g.weapon,
+        place: g.place
+      });
     });
-    io.to(code).emit('gameOver', { winners, killerName: killerPlayer.name, solution: room.solution, victim: room.victim });
+
+    io.to(code).emit('gameOver', {
+      winners,
+      killerName: killerPlayer.name,
+      solution: room.solution,
+      victim: room.victim,
+      votesSummary,
+      hostPlayerId: room.hostPlayerId
+    });
   }
 }
+function resetRoomToLobby(code) {
+  const room = rooms[code];
+  if (!room) return;
+  room.started = false;
+  room.turnIndex = 0;
+  room.round = 1;
+  room.activeQuery = null;
+  room.accusations = {};
+  room.solution = null;
+  room.killerPlayerId = null;
+  room.players = room.players.filter(p => !p.isBot);
+  io.to(code).emit('updateRoom', room);
+}
+
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Servidor activo en puerto ${PORT}`));
