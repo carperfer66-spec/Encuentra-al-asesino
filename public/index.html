@@ -94,10 +94,10 @@
       <input type="text" id="local-players" placeholder="Nombres separados por comas (1-12)">
       <label for="local-type-select" style="display:block; margin-top:10px; font-size:0.85rem; color:#a4b0be;">Modo de interrogatorio:</label>
       <select id="local-type-select" style="margin-top:4px;">
-     <option value="voice">🗣️ A viva voz (Clásico en la misma mesa)</option>
-     <option value="digital">🕵️‍♂️ Interrogatorio Digital (Respuestas secretas)</option>
-     <option value="digital_public">📢 Interrogatorio Digital (Todos ven la respuesta)</option>
-   </select>
+     <option value="digital_public" selected>📢 Interrogatorio Público (Recomendado)</option>
+  <option value="digital">📱 Interrogatorio Secreto</option>
+  <option value="voice">🗣️ A viva voz</option>
+</select>
 
       <button onclick="startLocalSetup()">Jugar en este Móvil</button>
     
@@ -107,10 +107,10 @@
       
       <label style="display:block; margin-top:10px; font-size:0.85rem; color:#a4b0be;">Modo de interrogatorio al crear sala:</label>
         <select id="online-type-select" style="margin-top:4px;">
-     <option value="voice">🗣️ A viva voz (Clásico en la misma mesa)</option>
-     <option value="digital">🕵️‍♂️ Interrogatorio Digital (Respuestas secretas)</option>
-     <option value="digital_public">📢 Interrogatorio Digital (Todos ven la respuesta)</option>
-   </select>
+    <option value="digital_public" selected>📢 Interrogatorio Público (Recomendado)</option>
+  <option value="digital">🕵️‍♂️ Interrogatorio Secreto</option>
+  <option value="voice">🗣️ A viva voz</option>
+</select>
 
 
       <button class="secondary" onclick="createOnlineRoom()">Crear Sala Online</button>
