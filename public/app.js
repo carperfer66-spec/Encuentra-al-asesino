@@ -123,7 +123,7 @@ function startLocalSetup() {
   const victim = document.getElementById('victim-input').value.trim() || "Don Misterio";
   const rawNames = document.getElementById('local-players').value.split(',').map(n => n.trim()).filter(Boolean);
   const localTypeEl = document.getElementById('local-type-select');
-  const localType = localTypeEl ? localTypeEl.value : 'voice';
+  const localType = localTypeEl ? localTypeEl.value : 'digital_public';
 
   if (rawNames.length < 1 || rawNames.length > 12) {
     return showToast("Introduce entre 1 y 12 nombres separados por comas.");
@@ -501,20 +501,18 @@ function startOnlineGame() {
   if (!currentRoom || !currentRoom.code) return showToast("Error: no hay código de sala.");
   socket.emit('startGame', { roomCode: currentRoom.code });
 }
-
 socket.on('gameStarted', (data) => {
   socket.emit('syncRoom', { roomCode: currentRoom?.code, playerId: myPlayerId });
- const myData = data.myAssignment;
+  const myData = data.myAssignment;
   if (!myData) return showToast("No se encontró tu rol en la sala.");
 
   myOnlineAssignment = myData;
   currentRoom.players = data.players;
   currentRoom.maxRounds = data.maxRounds;
   currentRoom.lists = data.allLists;
-  currentRoom.onlineType = data.onlineType || 'voice';
+  currentRoom.onlineType = data.onlineType || 'digital_public';
   currentRoom.turnIndex = data.turnIndex;
   currentRoom.round = data.round;
-
 
   playMysterySound('reveal');
   document.getElementById('my-role-card').innerHTML = renderRoleHTML({
@@ -526,10 +524,15 @@ socket.on('gameStarted', (data) => {
   setupNotesVisibility();
   renderNotes(data.allLists);
 
- const isDigital = currentRoom.onlineType === 'digital' || currentRoom.onlineType === 'digital_public';
+  const isDigital = currentRoom.onlineType === 'digital' || currentRoom.onlineType === 'digital_public';
 
-  document.getElementById('game-mode-tag').innerText = isDigital ? '🌐 Online: Interrogatorio Digital' : '🌐 Online: A viva voz';
+  document.getElementById('game-mode-tag').innerText = currentRoom.onlineType === 'digital_public'
+    ? '📢 Online: Interrogatorio Público'
+    : (currentRoom.onlineType === 'digital' ? '🕵️‍♂️ Online: Interrogatorio Secreto' : '🌐 Online: A viva voz');
+
   document.getElementById('secret-clue-banner').classList.add('hidden');
+
+
 
   if (isDigital) {
     document.getElementById('bot-arena').classList.remove('hidden');
