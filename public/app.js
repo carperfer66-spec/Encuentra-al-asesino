@@ -11,6 +11,7 @@ let currentRoom = null;
 let myOnlineAssignment = null;
 let isLocal = false;
 let soundEnabled = true;
+let voiceEnabled = false;
 let audioCtx = null;
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -36,6 +37,26 @@ function toggleCoartadaSound() {
   soundEnabled = !soundEnabled;
   const btn = document.getElementById('btn-sound-coartada');
   if (btn) btn.innerText = soundEnabled ? '🔊 Sonido ON' : '🔇 Sonido OFF';
+}
+function toggleCoartadaVoice() {
+  voiceEnabled = !voiceEnabled;
+  const btn = document.getElementById('btn-voice-coartada');
+  if (btn) btn.innerText = voiceEnabled ? '🗣️ Voz ON' : '🤐 Voz OFF';
+  if (!voiceEnabled && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+}
+
+function speakMysteryText(text) {
+  if (!voiceEnabled || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const cleanText = text.replace(/🤖|📢|🤫|🤷‍♂️|🕵️‍♂️|🔒|❗/g, '').trim();
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.lang = 'es-ES';
+    utterance.rate = 1.05;
+    window.speechSynthesis.speak(utterance);
+  } catch (e) {}
 }
 
 function playMysterySound(type) {
@@ -290,6 +311,13 @@ function renderLocalDigitalTurn() {
     localState.digitalQuery = { asker: current, target, suspect, weapon, place };
        if (target.isBot) {
       const res = getLocalBotAnswer(target, suspect, weapon, place);
+            const isPublicLocal = localState.localType === 'digital_public';
+      if (isPublicLocal) {
+        speakMysteryText(`${current.name} pregunta a ${target.name} sobre ${suspect}, ${weapon} y ${place}. ${target.name} responde: ${res.replyText}`);
+      } else {
+        speakMysteryText(`${current.name} pregunta en secreto a ${target.name}. ${res.hasClue ? 'Le ha mostrado una pista.' : 'No pudo desmentir nada.'}`);
+      }
+
       const isPublicLocal = localState.localType === 'digital_public';
       if (res.hasClue) {
         const m = res.replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
@@ -395,6 +423,8 @@ function replyLocalDigital(replyText, hasClue) {
     const m = replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
     if (m) {
       if (isPublicLocal) {
+           speakMysteryText(`${asker.name} preguntó a ${target.name} sobre ${suspect}, ${weapon} y ${place}. ${target.name} responde: ${replyText}`);
+ 
         localState.players.forEach(p => { if (p.role === 'INOCENTE') p.knownClues.push(m[0]); });
       } else if (asker.isBot && asker.role === 'INOCENTE') {
         asker.knownClues.push(m[0]);
@@ -427,6 +457,8 @@ function replyLocalDigital(replyText, hasClue) {
 
 function revealLocalDigitalAnswer() {
   playMysterySound('clue');
+    speakMysteryText(`Respuesta de ${localState.digitalQuery.target.name}: ${localState.digitalQuery.replyText}`);
+
   const { asker, target, replyText, hasClue } = localState.digitalQuery;
   document.getElementById('btn-toggle-role').classList.remove('hidden');
   setupRoleVisibility();
@@ -615,6 +647,8 @@ socket.on('digitalQuestionAsked', (q) => {
   const log = document.getElementById('bot-log');
   const controls = document.getElementById('bot-controls');
   controls.innerHTML = '';
+    speakMysteryText(`${q.askerName} pregunta a ${q.targetName}: ¿Pudo ser ${q.suspect}, con ${q.weapon}, en ${q.place}?`);
+
 
   log.innerHTML = `
     <strong>${q.askerName}</strong> pregunta a <strong>${q.targetName}</strong>:<br>
@@ -661,6 +695,13 @@ socket.on('digitalQuestionAnsweredPublic', (res) => {
   controls.innerHTML = '';
 
   if (res.replyText) playMysterySound('clue');
+  if (res.replyText) {
+    speakMysteryText(`${res.targetName} responde: ${res.replyText}`);
+  } else if (res.hasClue) {
+    speakMysteryText(`${res.targetName} le ha mostrado una pista en secreto a ${res.askerName}.`);
+  } else {
+    speakMysteryText(`${res.targetName} dice que no puede desmentir nada.`);
+  }
 
   const statusText = res.replyText
     ? `📢 <strong>${res.targetName}</strong> responde a todos: <span style="color:${res.hasClue ? '#2ed573' : '#ffa502'};">"${res.replyText}"</span>`
