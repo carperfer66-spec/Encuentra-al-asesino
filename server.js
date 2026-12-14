@@ -172,7 +172,7 @@ io.on('connection', (socket) => {
     rooms[roomCode] = {
       code: roomCode,
       victim: victimName || "Don Misterio",
-      onlineType: onlineType || 'voice',
+      onlineType: onlineType || 'digital_public',
       hostPlayerId: playerId,
       players: [{ playerId, name: playerName, socketId: socket.id, isBot: false }],
       started: false,
