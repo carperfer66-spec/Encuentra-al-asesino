@@ -317,8 +317,7 @@ function renderLocalDigitalTurn() {
       } else {
         speakMysteryText(`${current.name} pregunta en secreto a ${target.name}. ${res.hasClue ? 'Le ha mostrado una pista.' : 'No pudo desmentir nada.'}`);
       }
-
-      const isPublicLocal = localState.localType === 'digital_public';
+     
       if (res.hasClue) {
         const m = res.replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
         if (m) {
@@ -419,12 +418,10 @@ function replyLocalDigital(replyText, hasClue) {
   localState.digitalQuery.hasClue = hasClue;
   const isPublicLocal = localState.localType === 'digital_public';
 
-  if (hasClue) {
+    if (hasClue) {
     const m = replyText.match(/(NO fue [^."]+|NO se usó: [^."]+|NO ocurrió en: [^."]+)/);
     if (m) {
       if (isPublicLocal) {
-           speakMysteryText(`${asker.name} preguntó a ${target.name} sobre ${suspect}, ${weapon} y ${place}. ${target.name} responde: ${replyText}`);
- 
         localState.players.forEach(p => { if (p.role === 'INOCENTE') p.knownClues.push(m[0]); });
       } else if (asker.isBot && asker.role === 'INOCENTE') {
         asker.knownClues.push(m[0]);
@@ -434,6 +431,8 @@ function replyLocalDigital(replyText, hasClue) {
 
   if (isPublicLocal) {
     playMysterySound('clue');
+    speakMysteryText(`${asker.name} preguntó a ${target.name} sobre ${suspect}, ${weapon} y ${place}. ${target.name} responde: ${replyText}`);
+
     document.getElementById('btn-toggle-role').classList.remove('hidden');
     setupRoleVisibility();
     setupNotesVisibility();
