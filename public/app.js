@@ -512,6 +512,9 @@ socket.on('gameStarted', (data) => {
   currentRoom.maxRounds = data.maxRounds;
   currentRoom.lists = data.allLists;
   currentRoom.onlineType = data.onlineType || 'voice';
+  currentRoom.turnIndex = data.turnIndex;
+  currentRoom.round = data.round;
+
 
   playMysterySound('reveal');
   document.getElementById('my-role-card').innerHTML = renderRoleHTML({
@@ -543,6 +546,8 @@ socket.on('gameStarted', (data) => {
 
 socket.on('turnUpdated', ({ turnIndex, round }) => {
   if (!currentRoom || !currentRoom.players) return;
+    currentRoom.turnIndex = turnIndex;
+  currentRoom.round = round;
   playMysterySound('turn');
  if (currentRoom.onlineType === 'digital' || currentRoom.onlineType === 'digital_public') {
 
